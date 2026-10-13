@@ -2,12 +2,12 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  analyzePrescription,
   compressPrescriptionImage,
   defaultPrescriptionLocation,
-  findAvailablePharmacies,
+  findNearbyPharmacies,
   getBrowserLocation,
-} from '../services/prescriptionMock'
+  readPrescription,
+} from '../services/prescriptionService'
 
 const router = useRouter()
 const step = ref('capture')
@@ -62,7 +62,7 @@ async function analyzeImage() {
 
   try {
     const compressedImage = await compressPrescriptionImage(selectedFile.value)
-    medicines.value = await analyzePrescription(compressedImage)
+    medicines.value = await readPrescription(compressedImage)
     nextMedicineId = medicines.value.length + 1
     step.value = 'medicines'
   } catch (error) {
@@ -95,7 +95,7 @@ async function searchPharmacies() {
 
   try {
     location.value = await getBrowserLocation()
-    pharmacies.value = await findAvailablePharmacies(medicines.value, location.value)
+    pharmacies.value = await findNearbyPharmacies(location.value)
     step.value = 'pharmacies'
   } catch {
     errorMessage.value = 'La recherche de pharmacies a échoué. Réessayez.'
@@ -106,16 +106,11 @@ async function searchPharmacies() {
 }
 
 function requestReservation(pharmacy) {
-  selectedPharmacy.value = pharmacy
-  const query = {
-    pharmacy: pharmacy.name,
-    medicines: JSON.stringify(medicines.value),
-    price: String(pharmacy.totalPrice),
-    complete: String(pharmacy.availableCount === pharmacy.totalCount),
-    availableCount: String(pharmacy.availableCount),
-    totalCount: String(pharmacy.totalCount),
+  if (pharmacy.phone) {
+    window.location.href = `tel:${pharmacy.phone}`
+    return
   }
-  router.push({ name: 'reservation-confirm', query })
+  window.open(pharmacy.mapUrl, '_blank', 'noopener,noreferrer')
 }
 
 function restartScan() {
@@ -125,10 +120,6 @@ function restartScan() {
   pharmacies.value = []
   errorMessage.value = ''
   step.value = 'capture'
-}
-
-function formatPrice(price) {
-  return new Intl.NumberFormat('fr-FR').format(price)
 }
 
 onBeforeUnmount(releasePreview)
@@ -146,7 +137,7 @@ onBeforeUnmount(releasePreview)
     <section v-if="step === 'capture'" class="capture-panel">
       <div class="document-mark" aria-hidden="true"><span>Rx</span><i></i><i></i><i></i></div>
       <h2>Votre ordonnance, en un instant</h2>
-      <p>Photographiez-la ou choisissez une image nette depuis votre galerie.</p>
+      <p>La photo sera lue sur cet appareil. Vérifiez chaque médicament reconnu avant de continuer.</p>
       <input ref="cameraInput" class="visually-hidden" type="file" accept="image/*" capture="environment" @change="chooseImage" />
       <input ref="galleryInput" class="visually-hidden" type="file" accept="image/*" @change="chooseImage" />
       <button class="primary-button capture-action" type="button" @click="cameraInput?.click()">
@@ -167,12 +158,13 @@ onBeforeUnmount(releasePreview)
     <section v-else-if="step === 'analyzing' || step === 'pharmacy-loading'" class="loading-panel" aria-live="polite">
       <div class="loading-orbit" aria-hidden="true"><span></span><span></span><span></span></div>
       <h2>{{ step === 'analyzing' ? 'Lecture de votre ordonnance…' : 'Recherche des pharmacies…' }}</h2>
-      <p>{{ step === 'analyzing' ? 'Nous préparons la liste de vos médicaments.' : 'Nous comparons les disponibilités autour de vous.' }}</p>
+      <p>{{ step === 'analyzing' ? 'Lecture du texte sur votre appareil.' : 'Recherche des pharmacies cartographiées autour de vous.' }}</p>
     </section>
 
     <section v-else-if="step === 'medicines'" class="medicines-panel">
       <div class="section-heading"><p class="eyebrow">Étape 1 sur 2</p><h2>Médicaments détectés</h2></div>
       <p class="helper-text">Vérifiez que la liste correspond bien à votre ordonnance.</p>
+      <p class="data-notice">Reconnaissance automatique du texte : les médicaments et dosages ne sont pas validés médicalement.</p>
 
       <div v-if="medicines.length" class="medicine-list">
         <article v-for="medicine in medicines" :key="medicine.id" class="medicine-row">
@@ -196,17 +188,17 @@ onBeforeUnmount(releasePreview)
     <section v-else-if="step === 'pharmacies'" class="pharmacies-panel">
       <div class="section-heading"><p class="eyebrow">Étape 2 sur 2</p><h2>Pharmacies disponibles</h2></div>
       <p class="helper-text">{{ location.isFallback ? 'Résultats autour de Brazzaville.' : 'Résultats autour de votre position.' }}</p>
+      <p class="data-notice">Adresses issues d’OpenStreetMap. Les stocks, prix et réservations ne sont pas consultables sans confirmation de la pharmacie.</p>
+      <p v-if="!pharmacies.length" class="empty-list">Aucune pharmacie cartographiée trouvée dans un rayon de 10 km.</p>
       <div class="pharmacy-list">
         <article v-for="pharmacy in pharmacies" :key="pharmacy.id" class="pharmacy-card">
           <div class="pharmacy-card__top">
             <div><h3>{{ pharmacy.name }}</h3><p>{{ pharmacy.distance.toFixed(1) }} km</p></div>
-            <span class="availability-badge" :class="pharmacy.availableCount === completeCount ? 'availability-badge--complete' : 'availability-badge--partial'">
-              {{ pharmacy.availableCount }} sur {{ pharmacy.totalCount }}
-            </span>
+            <span class="availability-badge availability-badge--unknown">Stock à confirmer</span>
           </div>
           <div class="pharmacy-card__bottom">
-            <p>Prix total <strong>{{ formatPrice(pharmacy.totalPrice) }} FCFA</strong></p>
-            <button class="primary-button reserve-button" type="button" @click="requestReservation(pharmacy)">Demander</button>
+            <p>{{ pharmacy.address || 'Adresse non renseignée' }}<strong>Prix à confirmer</strong></p>
+            <button class="primary-button reserve-button" type="button" @click="requestReservation(pharmacy)">{{ pharmacy.phone ? 'Appeler' : 'Voir la carte' }}</button>
           </div>
         </article>
       </div>
@@ -272,6 +264,8 @@ h1, h2, h3, p { margin-top: 0; }
 .availability-badge { flex: 0 0 auto; padding: 6px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }
 .availability-badge--complete { background: #e0f2e4; color: #287044; }
 .availability-badge--partial { background: #fff0d9; color: #945a09; }
+.availability-badge--unknown { background: #edf0ec; color: #526258; }
+.data-notice { margin: 8px 0 16px; padding: 10px 12px; border-left: 3px solid #d49a36; background: #fff7e8; color: #755518; font-size: 12px; line-height: 1.45; }
 .pharmacy-card__bottom { margin-top: 15px; padding-top: 13px; border-top: 1px solid #edf0ec; }
 .pharmacy-card__bottom strong { display: block; margin-top: 4px; color: #1c2923; font-size: 15px; }
 .reserve-button { min-height: 40px; padding: 9px 16px; font-size: 12px; }

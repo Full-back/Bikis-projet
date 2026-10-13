@@ -22,7 +22,10 @@ onUnmounted(() => {
     <div class="splash-screen__glow splash-screen__glow--bottom" aria-hidden="true"></div>
 
     <section class="splash-content">
-      <img class="splash-logo" :src="bikisLogo" alt="Bikis" />
+      <div class="splash-brand" aria-label="Bikis">
+        <img class="splash-logo" :src="bikisLogo" alt="" />
+        <strong class="splash-wordmark">Bikis</strong>
+      </div>
       <p class="slogan">Votre santé, au prix juste,<br />près de chez vous.</p>
       <div class="divider" aria-hidden="true"></div>
       <p class="loading-label">Chargement de l'application<span class="loading-dots" aria-hidden="true">...</span></p>
@@ -77,15 +80,23 @@ onUnmounted(() => {
 
 .splash-logo {
   display: block;
-  width: min(220px, 72vw);
+  width: min(96px, 25vw);
   height: auto;
-  margin-bottom: 22px;
   object-fit: contain;
   filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.2));
 }
 
+.splash-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.splash-wordmark { color: #ffffff; font-size: 32px; font-weight: 800; }
+
 .slogan {
-  margin: 16px 0 0;
+  margin: 0;
   color: #c8e4d6;
   font-size: 15px;
   font-weight: 500;

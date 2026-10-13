@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
+import AppContainer from '../components/AppContainer.vue'
 import BottomNav from '../components/common/BottomNav.vue'
 import pharmacyImage from '../assets/images/image_1.jpg'
 import scanBackground from '../assets/images/image_2.jpg'
@@ -28,8 +29,8 @@ function onSearchSubmit() {
   if (!searchQuery.value.trim()) return
 }
 
-function openFilePicker() {
-  fileInput.value?.click()
+function openProductScanner() {
+  router.push({ name: 'scan-produit' })
 }
 
 function openScanView() {
@@ -43,11 +44,12 @@ function onPrescriptionSelected(event) {
 
 <template>
   <main class="home" :class="{ 'home--dark': isDarkMode }">
-    <div class="home__container">
+    <AppContainer class="home__container">
       <header class="home__header">
         <div class="header-identity">
           <div class="brand-lockup" aria-label="Bikis">
-            <img class="brand-logo" :src="bikisLogo" alt="Bikis" />
+            <img class="brand-logo" :src="bikisLogo" alt="" />
+            <span class="brand-name">Bikis</span>
           </div>
           <button class="location-indicator" type="button" aria-label="Localisation actuelle : Brazzaville">
             <span class="location-indicator__pin" aria-hidden="true">⌖</span>
@@ -70,7 +72,6 @@ function onPrescriptionSelected(event) {
               <p v-else class="notification-empty">Aucune notification.</p>
             </div>
           </div>
-
           <div v-if="!auth.isAuthenticated" class="auth-actions" aria-label="Accès au compte">
             <button class="auth-action auth-action--secondary" type="button" @click="router.push({ name: 'login' })">Se connecter</button>
             <button class="auth-action auth-action--primary" type="button" @click="router.push({ name: 'register' })">S'inscrire</button>
@@ -81,7 +82,6 @@ function onPrescriptionSelected(event) {
           </div>
         </div>
       </header>
-
       <section class="welcome-block" :style="{ '--welcome-image': `url(${pharmacyImage})` }" aria-labelledby="welcome-title">
         <div class="welcome-block__overlay"></div>
         <div class="welcome-block__content">
@@ -114,7 +114,7 @@ function onPrescriptionSelected(event) {
 
       <!-- Actions rapides recentrées uniquement sur la recherche et le scan -->
       <section class="quick-actions quick-actions--duo">
-        <button class="quick-actions__card" @click="openFilePicker">
+        <button class="quick-actions__card" type="button" @click="openProductScanner">
           <span class="quick-actions__icon" aria-hidden="true">⌑</span>
           <span class="quick-actions__title">Scanner un produit</span>
           <span class="quick-actions__hint">Code-barres ou boîte</span>
@@ -141,10 +141,7 @@ function onPrescriptionSelected(event) {
         <div class="tips-banner__content"><span class="tips-icon" aria-hidden="true">♧</span><span><strong>Astuce Bikis</strong><small>Pensez à appeler la pharmacie pour confirmer la disponibilité exacte avant de vous déplacer.</small></span></div>
         <button aria-label="Voir le conseil">›</button>
       </section>
-
-
-    </div>
-
+    </AppContainer>
   </main>
   <BottomNav />
 </template>
@@ -180,7 +177,12 @@ function onPrescriptionSelected(event) {
   --home-border: #1c4939; 
 }
 
-.home__container { max-width: 1120px; margin: 0 auto; padding-top: 82px; }
+.home__container {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding-top: 82px;
+  padding-bottom: 0;
+}
 
 @media (max-width: 600px) {
   .home {
@@ -191,22 +193,12 @@ function onPrescriptionSelected(event) {
 .home__header { position: fixed; top: 0; left: 0; z-index: 90; display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; width: 100%; padding: 14px max(18px, calc((100vw - 1120px) / 2)); border-bottom: 1px solid var(--home-border); background: color-mix(in srgb, var(--home-bg) 92%, transparent); box-shadow: 0 8px 24px rgba(12, 49, 37, .08); backdrop-filter: blur(14px); }
 .header-identity { min-width: 0; }
 .brand-lockup { display: flex; align-items: center; }
-.brand-logo { display: block; width: 118px; height: 42px; object-fit: contain; object-position: left center; }
+.brand-logo { display: block; flex: 0 0 auto; width: 48px; height: 48px; object-fit: contain; }
+.brand-name { color: var(--home-text); font-size: 20px; font-weight: 800; }
 .location-indicator { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 0; border: 0; background: transparent; color: var(--home-text); text-align: left; cursor: pointer; }
 .location-indicator__pin { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: var(--color-primary-light); color: var(--color-primary); font-size: 15px; }
 .location-indicator span:last-child { display: grid; gap: 1px; }
 .location-indicator strong { font-size: 10px; line-height: 1.1; }.location-indicator small { color: var(--home-muted); font-size: 8px; line-height: 1.1; }
-.home__greeting { margin: 0; color: var(--color-primary); font-size: 19px; font-weight: 700; line-height: 1.1; }
-.home__name { margin: 8px 0 12px; color: #174c3b; font-size: clamp(38px, 5vw, 56px); font-weight: 800; letter-spacing: -1px; line-height: 1; }
-.home--dark .home__greeting, .home--dark .home__name { color: #f2f7f3; }
-.home__subtitle { margin: 0; color: var(--home-muted); font-size: 16px; line-height: 1.5; }
-.welcome-block { position: relative; min-height: 190px; margin-bottom: 26px; overflow: hidden; border-radius: 20px; background: #17613f; box-shadow: 0 14px 30px rgba(23, 76, 59, .12); }
-.welcome-block::before { content: ''; position: absolute; inset: -10px; background: var(--welcome-image) center / cover no-repeat; filter: blur(3px); transform: scale(1.03); }
-.welcome-block__overlay { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4, 53, 35, .88) 0%, rgba(6, 91, 55, .68) 52%, rgba(6, 91, 55, .2) 100%); }
-.welcome-block__content { position: relative; z-index: 1; display: flex; min-height: 190px; flex-direction: column; align-items: flex-start; justify-content: center; padding: 25px clamp(25px, 6vw, 64px); color: #fff; text-align: left; }
-.welcome-block .home__greeting, .welcome-block .home__name, .welcome-block .home__subtitle { color: #fff; }
-.welcome-block .home__greeting { color: #bdf0c9; }.welcome-block .home__name { margin-top: 6px; }.welcome-block .home__subtitle { color: rgba(255, 255, 255, .82); }
-.home--dark .welcome-block__overlay { background: linear-gradient(90deg, rgba(2, 27, 20, .92) 0%, rgba(3, 73, 45, .78) 55%, rgba(3, 27, 20, .35) 100%); }
 .header-actions { display: flex; align-items: center; gap: 9px; }
 .notification-menu { position: relative; z-index: 10; }
 .notification-trigger { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--home-border); border-radius: 14px; background: var(--home-surface); color: var(--home-text); cursor: pointer; }
@@ -232,6 +224,17 @@ function onPrescriptionSelected(event) {
 .signed-in-user { display: flex; align-items: center; gap: 7px; max-width: 180px; padding: 5px 9px 5px 5px; border: 1px solid var(--home-border); border-radius: 999px; background: var(--home-surface); }
 .signed-in-user__avatar { display: grid; flex: 0 0 30px; height: 30px; place-items: center; border-radius: 50%; background: var(--color-primary); color: #fff; font-size: 12px; font-weight: 800; }
 .signed-in-user__name { overflow: hidden; color: var(--home-text); font-size: 10px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.home__greeting { margin: 0; color: var(--color-primary); font-size: 19px; font-weight: 700; line-height: 1.1; }
+.home__name { margin: 8px 0 12px; color: #174c3b; font-size: clamp(38px, 5vw, 56px); font-weight: 800; letter-spacing: -1px; line-height: 1; }
+.home--dark .home__greeting, .home--dark .home__name { color: #f2f7f3; }
+.home__subtitle { margin: 0; color: var(--home-muted); font-size: 16px; line-height: 1.5; }
+.welcome-block { position: relative; min-height: 190px; margin-bottom: 26px; overflow: hidden; border-radius: 20px; background: #17613f; box-shadow: 0 14px 30px rgba(23, 76, 59, .12); }
+.welcome-block::before { content: ''; position: absolute; inset: -10px; background: var(--welcome-image) center / cover no-repeat; filter: blur(3px); transform: scale(1.03); }
+.welcome-block__overlay { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4, 53, 35, .88) 0%, rgba(6, 91, 55, .68) 52%, rgba(6, 91, 55, .2) 100%); }
+.welcome-block__content { position: relative; z-index: 1; display: flex; min-height: 190px; flex-direction: column; align-items: flex-start; justify-content: center; padding: 25px clamp(25px, 6vw, 64px); color: #fff; text-align: left; }
+.welcome-block .home__greeting, .welcome-block .home__name, .welcome-block .home__subtitle { color: #fff; }
+.welcome-block .home__greeting { color: #bdf0c9; }.welcome-block .home__name { margin-top: 6px; }.welcome-block .home__subtitle { color: rgba(255, 255, 255, .82); }
+.home--dark .welcome-block__overlay { background: linear-gradient(90deg, rgba(2, 27, 20, .92) 0%, rgba(3, 73, 45, .78) 55%, rgba(3, 27, 20, .35) 100%); }
 .account-trigger { display: flex; align-items: center; gap: 4px; padding: 5px; border: 1px solid var(--home-border); border-radius: 16px; background: var(--home-surface); color: var(--home-muted); cursor: pointer; }
 .profile-button { display: grid; place-items: center; width: 38px; height: 38px; border: 2px solid #61b28a; border-radius: 50%; background: #d29a64; color: #fff; font-weight: 800; }
 .account-trigger__chevron { font-size: 18px; line-height: 1; transition: transform 160ms ease; }
@@ -327,7 +330,8 @@ function onPrescriptionSelected(event) {
 @media (max-width: 420px) {
   .auth-actions { gap: 4px; }
   .auth-action { padding: 8px 7px; font-size: 9px; }
-  .brand-logo { width: 106px; height: 38px; }
+  .brand-logo { width: 42px; height: 42px; }
+  .brand-name { font-size: 18px; }
   .home { padding-right: 13px; padding-left: 13px; }
   .location-indicator small { display: none; }
   .location-indicator strong { font-size: 9px; }
