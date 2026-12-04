@@ -43,11 +43,13 @@ export async function getReservationParId(id, store = useReservationsStore()) {
  * On envoie seulement les identifiants et quantités : le serveur calcule les prix.
  * @param {{pharmacyId: string, medicines: Array<{id: string, quantity?: number}>}} details
  */
-export async function creerReservation({ pharmacyId, medicines }, store = useReservationsStore()) {
+export async function creerReservation({ pharmacyId, medicines, ordonnanceId = null }, store = useReservationsStore()) {
   try {
     const { data } = await api.post('/reservations', {
       pharmacie: pharmacyId,
       medicaments: medicines.map((medicine) => ({ id: medicine.id, quantite: medicine.quantity ?? medicine.quantite ?? 1 })),
+      // Ordonnance enregistrée d'où vient la réservation (facultatif)
+      ...(ordonnanceId && /^\d+$/.test(String(ordonnanceId)) ? { ordonnance: Number(ordonnanceId) } : {}),
     })
     store.enregistrer(data)
     store.pendingConfirmationId = data.id

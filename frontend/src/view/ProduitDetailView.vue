@@ -18,7 +18,7 @@ let active = true
 const isFromScan = computed(() => route.query.origin === 'scan')
 const sortedPharmacies = computed(() => [...pharmacies.value].sort((first, second) => (
   locationAvailable.value
-    ? first.distanceKm - second.distanceKm
+    ? (first.distanceKm ?? Infinity) - (second.distanceKm ?? Infinity)
     : first.prixUnitaire - second.prixUnitaire
 )))
 const nearestPharmacies = computed(() => sortedPharmacies.value.slice(0, 3))
@@ -105,7 +105,7 @@ onBeforeUnmount(() => {
 
       <section v-else-if="!produit" class="not-found surface">
         <h2>Produit introuvable</h2>
-        <p>Ce code ne correspond à aucun produit de démonstration.</p>
+        <p>Ce code ne correspond à aucun médicament de notre base pour le moment.</p>
         <button v-if="isFromScan" class="primary-button" type="button" @click="router.push({ name: 'scan-produit' })">Scanner à nouveau</button>
         <button v-if="isFromScan" class="secondary-button" type="button" @click="router.push({ name: 'scan-produit', query: { mode: 'manual' } })">Saisir un autre code</button>
         <button v-else class="primary-button" type="button" @click="router.push({ name: 'recherche-resultats' })">Retour aux résultats</button>
@@ -128,49 +128,49 @@ onBeforeUnmount(() => {
 
         <p class="medical-warning">Information indicative. Suivez toujours votre ordonnance et l'avis de votre médecin ou de votre pharmacien.</p>
 
-        <section class="medical-sections" aria-label="Informations médicales">
+        <section v-if="produit.notice" class="medical-sections" aria-label="Informations médicales">
           <details class="medical-section" open>
             <summary>À quoi ça sert</summary>
-            <p>{{ produit.indications }}</p>
+            <p>{{ produit.notice.indications }}</p>
           </details>
           <details class="medical-section">
             <summary>Posologie</summary>
             <dl class="dosage-details">
-              <div><dt>Adulte</dt><dd>{{ produit.posologie.adulte }}</dd></div>
-              <div><dt>Enfant</dt><dd>{{ produit.posologie.enfant }}</dd></div>
-              <div><dt>Fréquence</dt><dd>{{ produit.posologie.frequence }}</dd></div>
-              <div><dt>Intervalle minimal</dt><dd>{{ produit.posologie.intervalleMin }}</dd></div>
-              <div><dt>Durée maximale</dt><dd>{{ produit.posologie.dureeMax }}</dd></div>
-              <div><dt>Dose maximale par jour</dt><dd>{{ produit.posologie.doseMaxJour }}</dd></div>
-              <div><dt>Repas</dt><dd>{{ produit.posologie.repas }}</dd></div>
+              <div><dt>Adulte</dt><dd>{{ produit.notice.posologie.adulte }}</dd></div>
+              <div><dt>Enfant</dt><dd>{{ produit.notice.posologie.enfant }}</dd></div>
+              <div><dt>Fréquence</dt><dd>{{ produit.notice.posologie.frequence }}</dd></div>
+              <div><dt>Intervalle minimal</dt><dd>{{ produit.notice.posologie.intervalleMin }}</dd></div>
+              <div><dt>Durée maximale</dt><dd>{{ produit.notice.posologie.dureeMax }}</dd></div>
+              <div><dt>Dose maximale par jour</dt><dd>{{ produit.notice.posologie.doseMaxJour }}</dd></div>
+              <div><dt>Repas</dt><dd>{{ produit.notice.posologie.repas }}</dd></div>
             </dl>
           </details>
           <details class="medical-section">
             <summary>Mode d’administration</summary>
-            <p>{{ produit.administration }}</p>
+            <p>{{ produit.notice.administration }}</p>
           </details>
           <details class="medical-section">
             <summary>Précautions et contre-indications</summary>
-            <p><strong>Précautions</strong></p><ul><li v-for="item in produit.precautions" :key="item">{{ item }}</li></ul>
-            <p><strong>Contre-indications</strong></p><ul><li v-for="item in produit.contreIndications" :key="item">{{ item }}</li></ul>
+            <p><strong>Précautions</strong></p><ul><li v-for="item in produit.notice.precautions" :key="item">{{ item }}</li></ul>
+            <p><strong>Contre-indications</strong></p><ul><li v-for="item in produit.notice.contreIndications" :key="item">{{ item }}</li></ul>
             <p class="professional-advice">Se fait uniquement sur avis d'un médecin ou d'un pharmacien.</p>
           </details>
           <details class="medical-section">
             <summary>Effets indésirables et signes d’alerte</summary>
-            <ul><li v-for="item in produit.effetsIndesirables" :key="item">{{ item }}</li></ul>
-            <p><strong>Consultez rapidement un médecin si…</strong> {{ produit.signesAlerte }}</p>
+            <ul><li v-for="item in produit.notice.effetsIndesirables" :key="item">{{ item }}</li></ul>
+            <p><strong>Consultez rapidement un médecin si…</strong> {{ produit.notice.signesAlerte }}</p>
           </details>
           <details class="medical-section">
             <summary>Interactions principales</summary>
-            <ul><li v-for="item in produit.interactions" :key="item">{{ item }}</li></ul>
+            <ul><li v-for="item in produit.notice.interactions" :key="item">{{ item }}</li></ul>
           </details>
           <details class="medical-section">
             <summary>Conservation</summary>
-            <p>{{ produit.conservation }}</p>
+            <p>{{ produit.notice.conservation }}</p>
           </details>
           <details class="medical-section">
             <summary>En cas de surdosage</summary>
-            <p>{{ produit.surdosage }}</p>
+            <p>{{ produit.notice.surdosage }}</p>
             <p><strong>Consultez immédiatement un médecin ou un pharmacien.</strong></p>
           </details>
         </section>
@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
           <div v-if="pharmacies.length" class="availability-list">
             <article v-for="pharmacy in nearestPharmacies" :key="pharmacy.id" class="availability-card surface">
               <div class="availability-card__top"><strong>{{ pharmacy.name }}</strong><span class="stock-badge" :class="pharmacy.stock === 'limite' ? 'stock-badge--limited' : 'stock-badge--available'">{{ pharmacy.stock === 'limite' ? 'Stock limité' : 'En stock' }}</span></div>
-              <p v-if="locationAvailable">{{ pharmacy.distanceKm.toFixed(1) }} km</p>
+              <p v-if="locationAvailable && pharmacy.distanceKm != null">{{ pharmacy.distanceKm.toFixed(1) }} km</p>
               <strong class="availability-price">{{ formatFcfa(pharmacy.prixUnitaire) }}</strong>
             </article>
             <button class="primary-button all-pharmacies" type="button" @click="showAllPharmacies">Voir toutes les pharmacies</button>

@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MedicamentController;
 use App\Http\Controllers\PharmacieController;
 use App\Http\Controllers\OrdonnanceController;
+use App\Http\Controllers\OrdonnanceHistoriqueController;
 use App\Http\Controllers\ReservationController;
 
 Route::get('/ping',fn ()=>'Bikis API OK');
@@ -14,6 +15,10 @@ Route::post('/login', [AuthController::class, 'login']);
 
 // Recherche publique de médicaments (limitée à 60 requêtes / minute)
 Route::get('/medicaments/recherche', [MedicamentController::class, 'recherche'])->middleware('throttle:60,1');
+// Fiche d'un médicament par code-barres (scan) ou slug — après "recherche" pour ne pas la masquer
+Route::get('/medicaments/{code}', [MedicamentController::class, 'fiche'])
+    ->where('code', '[A-Za-z0-9\-]{2,64}')
+    ->middleware('throttle:60,1');
 
 // Liste publique des pharmacies (ouvertes puis les plus proches)
 Route::get('/pharmacies', [PharmacieController::class, 'index'])->middleware('throttle:60,1');
@@ -37,6 +42,13 @@ Route::middleware('auth:sanctum')->group(function () {
     // Lecture d'ordonnance par Claude : payant, donc réservé aux comptes
     // connectés et limité à 10 scans par heure et par utilisateur
     Route::post('/ordonnances/scan', [OrdonnanceController::class, 'scan'])->middleware('throttle:10,60');
+
+    // Historique des ordonnances du client ({id} numérique : ne masque pas /scan, /analyser...)
+    Route::get('/ordonnances', [OrdonnanceHistoriqueController::class, 'index']);
+    Route::post('/ordonnances', [OrdonnanceHistoriqueController::class, 'store'])->middleware('throttle:30,60');
+    Route::get('/ordonnances/{id}', [OrdonnanceHistoriqueController::class, 'show'])->whereNumber('id');
+    Route::patch('/ordonnances/{id}', [OrdonnanceHistoriqueController::class, 'update'])->whereNumber('id');
+    Route::delete('/ordonnances/{id}', [OrdonnanceHistoriqueController::class, 'destroy'])->whereNumber('id');
 
     // Réservations du client connecté
     Route::get('/reservations', [ReservationController::class, 'index']);

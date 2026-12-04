@@ -94,4 +94,94 @@ class MedicamentController extends Controller
             'alternatives' => $alternatives,
         ]);
     }
+
+    /**
+     * GET /api/medicaments/{code}?lat=..&lng=..
+     * Fiche d'un médicament (code-barres scanné, ou slug), avec :
+     *  - disponibilites : pharmacies actives où il est en stock
+     *  - alternatives   : génériques / même principe actif, avec le prix le plus bas
+     */
+    public function fiche(Request $request, string $code)
+    {
+        $data = $request->validate([
+            'lat' => 'nullable|numeric|between:-90,90',
+            'lng' => 'nullable|numeric|between:-180,180',
+        ]);
+        $lat = isset($data['lat']) ? (float) $data['lat'] : null;
+        $lng = isset($data['lng']) ? (float) $data['lng'] : null;
+
+        $medicament = Medicament::query()
+            ->where('code_barre', $code)
+            ->orWhere('slug', $code)
+            ->with('alternatives')
+            ->first();
+
+        if (! $medicament) {
+            return response()->json(['message' => 'Médicament introuvable.'], 404);
+        }
+
+        // Stocks disponibles (hors rupture) dans les pharmacies actives
+        $enStock = fn ($query) => $query
+            ->where('statut', '!=', 'rupture')
+            ->whereHas('pharmacie', fn ($p) => $p->where('actif', true));
+
+        $disponibilites = Stock::query()
+            ->where('medicament_id', $medicament->id)
+            ->tap($enStock)
+            ->with('pharmacie')
+            ->get()
+            ->map(function (Stock $stock) use ($lat, $lng) {
+                $pharmacie = $stock->pharmacie;
+
+                return [
+                    'id'           => $pharmacie->slug,
+                    'name'         => $pharmacie->nom,
+                    'status'       => $pharmacie->estOuverte() ? 'ouverte' : 'fermée',
+                    'deGarde'      => $pharmacie->est_de_garde,
+                    'closingTime'  => $pharmacie->heure_fermeture ? substr($pharmacie->heure_fermeture, 0, 2) . 'h' : null,
+                    'distanceKm'   => $pharmacie->distanceKm($lat, $lng),
+                    'telephone'    => $pharmacie->telephone,
+                    'stock'        => $stock->statut,
+                    'prixUnitaire' => $stock->prix_unitaire,
+                ];
+            })
+            ->sortBy([
+                fn ($a, $b) => ($a['distanceKm'] ?? INF) <=> ($b['distanceKm'] ?? INF),
+                fn ($a, $b) => $a['prixUnitaire'] <=> $b['prixUnitaire'],
+            ])
+            ->values();
+
+        // Prix minimum de chaque alternative, en une seule requête
+        $prixMin = Stock::query()
+            ->whereIn('medicament_id', $medicament->alternatives->pluck('id'))
+            ->tap($enStock)
+            ->selectRaw('medicament_id, MIN(prix_unitaire) as prix')
+            ->groupBy('medicament_id')
+            ->pluck('prix', 'medicament_id');
+
+        $alternatives = $medicament->alternatives->map(fn (Medicament $alt) => [
+            'id'              => $alt->slug,
+            'code'            => $alt->code_barre,
+            'nomCommercial'   => $alt->nom,
+            'dci'             => $alt->dci,
+            'dosage'          => $alt->dosage,
+            'typeAlternative' => $alt->dci === $medicament->dci ? 'Même principe actif' : 'Générique',
+            'prixMinimum'     => isset($prixMin[$alt->id]) ? (int) $prixMin[$alt->id] : null,
+        ])->values();
+
+        return response()->json([
+            'id'              => $medicament->slug,
+            'code'            => $medicament->code_barre,
+            'nomCommercial'   => $medicament->nom,
+            'nom'             => $medicament->nom,
+            'dci'             => $medicament->dci,
+            'dosage'          => $medicament->dosage,
+            'forme'           => $medicament->forme,
+            'conditionnement' => $medicament->conditionnement,
+            'laboratoire'     => $medicament->laboratoire,
+            'ordonnance'      => $medicament->ordonnance_requise,
+            'disponibilites'  => $disponibilites,
+            'alternatives'    => $alternatives,
+        ]);
+    }
 }

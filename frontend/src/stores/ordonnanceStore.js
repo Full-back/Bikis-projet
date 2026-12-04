@@ -1,15 +1,17 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { ordonnanceMock, pharmaciesMock } from '../mocks/pharmacyDetailMock'
 import { formatFcfa } from '../utils/formatFcfa'
 import { getPharmacie } from '../services/pharmacieService'
 
+/**
+ * Panier "ordonnance" en cours : médicaments à réserver + pharmacies chargées depuis l'API.
+ * Démarre vide ; rempli par le scan, une recherche ou une ordonnance de l'historique.
+ */
 export const useOrdonnanceStore = defineStore('ordonnance', () => {
-  const medicines = ref(ordonnanceMock.map((medicine) => ({ ...medicine })))
-  const pharmacies = ref(pharmaciesMock.map((pharmacy) => ({
-    ...pharmacy,
-    medicines: pharmacy.medicines.map((medicine) => ({ ...medicine })),
-  })))
+  const medicines = ref([])
+  const pharmacies = ref([])
+  // Ordonnance enregistrée d'où vient ce panier (liée à la réservation), ou null
+  const ordonnanceId = ref(null)
   const selectedPharmacyId = ref(null)
   const selectedSearchMedicineId = ref(null)
 
@@ -55,6 +57,7 @@ export const useOrdonnanceStore = defineStore('ordonnance', () => {
   return {
     chargerPharmacie,
     medicines,
+    ordonnanceId,
     pharmacies,
     selectedPharmacyId,
     selectedSearchMedicineId,

@@ -4,7 +4,7 @@ export const ordonnanceMock = [
   { id: 'vitamine-c', name: 'Vitamine C', dosage: '500 mg', quantity: 1 },
 ]
 
-import { produitsParCode } from './produitsMock'
+import { produitsParCode } from '../data/noticesMedicaments'
 
 export const medicamentsMock = Object.values(produitsParCode).map((product) => ({
   ...product,

@@ -82,6 +82,7 @@ async function reserve() {
     const created = await creerReservation({
       pharmacyId: pharmacy.value.id,
       medicines: ordonnance.availableMedicines,
+      ordonnanceId: ordonnance.ordonnanceId,
     }, reservationsStore)
     router.push({ name: 'reservation-confirm', query: { reservationId: created.id } })
   } catch (error) {

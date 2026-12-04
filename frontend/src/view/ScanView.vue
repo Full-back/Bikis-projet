@@ -10,6 +10,7 @@ import {
   scannerOrdonnance,
   verifierDisponibilites,
 } from '../services/prescriptionService'
+import { enregistrerOrdonnance } from '../services/ordonnancesService'
 import { useOrdonnanceStore } from '../stores/ordonnanceStore'
 import { formatFcfa } from '../utils/formatFcfa'
 
@@ -29,6 +30,7 @@ const selectedPharmacy = ref(null)
 const location = ref({ ...defaultPrescriptionLocation })
 const isBusy = ref(false)
 const errorMessage = ref('')
+const savedOrdonnanceId = ref(null) // id dans "Mes ordonnances" une fois enregistrée
 let nextMedicineId = 1
 
 const completeCount = computed(() => medicines.value.length)
@@ -191,11 +193,30 @@ async function searchPharmacies() {
     pharmacies.value = resultat.pharmacies
     totalCount.value = resultat.total
     step.value = 'pharmacies'
+    sauverDansHistorique()
   } catch (error) {
     errorMessage.value = error.message || 'La recherche de pharmacies a échoué. Réessayez.'
     step.value = 'medicines'
   } finally {
     isBusy.value = false
+  }
+}
+
+// Garde l'ordonnance dans "Mes ordonnances" (une seule fois par scan).
+// En cas d'échec, on ne bloque pas le parcours : la recherche reste utilisable.
+async function sauverDansHistorique() {
+  if (savedOrdonnanceId.value) return
+  try {
+    const saved = await enregistrerOrdonnance(uniqueMedicines().map((medicine) => ({
+      nom: medicine.name,
+      dosage: medicine.dosage,
+      quantite: medicine.quantity,
+      posologie: medicine.posologie,
+      medicamentId: medicine.medicamentId,
+    })))
+    savedOrdonnanceId.value = saved?.id ?? null
+  } catch {
+    // silencieux : l'historique est un bonus
   }
 }
 
@@ -215,6 +236,7 @@ function openPharmacy(pharmacy) {
   }))
   ordonnance.medicines.splice(0, ordonnance.medicines.length, ...list)
   ordonnance.selectedSearchMedicineId = null
+  ordonnance.ordonnanceId = savedOrdonnanceId.value
   router.push({ name: 'pharmacie-detail', params: { id: pharmacy.id } })
 }
 
@@ -224,6 +246,7 @@ function restartScan() {
   medicines.value = []
   unrecognizedLines.value = []
   pharmacies.value = []
+  savedOrdonnanceId.value = null
   errorMessage.value = ''
   step.value = 'capture'
 }

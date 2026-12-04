@@ -110,6 +110,8 @@ function openPharmacy(pharmacy) {
   const targetMedicine = ordonnance.medicines.find((medicine) => medicine.id === pharmacy.medicineId)
   if (!targetMedicine) {
     ordonnance.medicines.unshift({ id: pharmacy.medicineId, name: pharmacy.medicineName, dosage: pharmacy.dosage, quantity: 1 })
+    // Médicament cherché à la main : il ne vient pas d'une ordonnance enregistrée
+    ordonnance.ordonnanceId = null
   }
   ordonnance.selectedSearchMedicineId = pharmacy.medicineId
   router.push({

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Medicament;
+use App\Models\Ordonnance;
 use App\Models\Pharmacie;
 use App\Models\Reservation;
 use App\Models\Stock;
@@ -57,14 +58,20 @@ class ReservationController extends Controller
             'medicaments'            => 'required|array|min:1|max:20',
             'medicaments.*.id'       => 'required|string|max:100|distinct',
             'medicaments.*.quantite' => 'required|integer|min:1|max:10',
+            'ordonnance'             => 'nullable|integer',
         ]);
+
+        // Ordonnance liée : seulement si elle appartient bien à ce client
+        $ordonnanceId = isset($data['ordonnance'])
+            ? Ordonnance::where('id', $data['ordonnance'])->where('user_id', $request->user()->id)->value('id')
+            : null;
 
         $pharmacie = Pharmacie::where('slug', $data['pharmacie'])->where('actif', true)->first();
         if (! $pharmacie) {
             throw ValidationException::withMessages(['pharmacie' => 'Pharmacie introuvable.']);
         }
 
-        $medicaments = Medicament::whereIn('slug', collect($data['medicaments'])->pluck('id'))->get()->keyBy('slug');
+        $medicaments =Medicament::whereIn('slug', collect($data['medicaments'])->pluck('id'))->get()->keyBy('slug');
         $stocks = Stock::where('pharmacie_id', $pharmacie->id)
             ->whereIn('medicament_id', $medicaments->pluck('id'))
             ->get()
@@ -97,10 +104,11 @@ class ReservationController extends Controller
             ]);
         }
 
-        $reservation = DB::transaction(function () use ($request, $pharmacie, $lignes) {
+        $reservation = DB::transaction(function () use ($request, $pharmacie, $lignes, $ordonnanceId) {
             $reservation = Reservation::create([
                 'user_id'       => $request->user()->id,
                 'pharmacie_id'  => $pharmacie->id,
+                'ordonnance_id' => $ordonnanceId,
                 'statut'        => 'attente',
                 'total'         => collect($lignes)->sum(fn ($l) => $l['prix_unitaire'] * $l['quantite']),
                 'code_retrait'  => Reservation::genererCode(),

@@ -1,59 +1,71 @@
-import { medicamentsMock, pharmaciesMock } from '../mocks/pharmacyDetailMock'
+import api from './api'
+import { produitsParId } from '../data/noticesMedicaments'
+import { getPositionRapide } from './pharmacieService'
 
-function resolveMedicine(code) {
-  return medicamentsMock.find((medicine) => medicine.code === String(code) || medicine.id === String(code)) ?? null
+/**
+ * Fiche produit (scan de code-barres) : GET /api/medicaments/{code}
+ * La page demande fiche + disponibilités + alternatives en même temps :
+ * on ne fait qu'UN appel par code (la promesse est partagée quelques secondes).
+ */
+const enCours = new Map()
+
+function chargerFiche(code) {
+  const cle = String(code)
+  if (!enCours.has(cle)) {
+    const promesse = (async () => {
+      const position = await getPositionRapide()
+      const params = position ? { lat: position.lat, lng: position.lng } : {}
+      try {
+        const { data } = await api.get(`/medicaments/${encodeURIComponent(cle)}`, { params })
+        return data
+      } catch (error) {
+        if (error.response?.status === 404 || error.response?.status === 422) return null
+        if (!error.response) throw new Error('Impossible de joindre le serveur. Vérifiez votre connexion.')
+        throw new Error('La fiche du médicament est temporairement indisponible.')
+      }
+    })()
+    enCours.set(cle, promesse)
+    // Oublie la promesse après 5 s (ou tout de suite en cas d'erreur) pour avoir des stocks frais
+    promesse.then(() => setTimeout(() => enCours.delete(cle), 5000), () => enCours.delete(cle))
+  }
+  return enCours.get(cle)
 }
 
+/** Fiche + notice médicale (posologie, précautions...) si on en a une */
 export async function getFicheMedicament(code) {
-  await new Promise((resolve) => window.setTimeout(resolve, 400))
-  if (String(code) === 'erreur') throw new Error('La fiche du médicament est temporairement indisponible.')
-  return resolveMedicine(code)
+  const fiche = await chargerFiche(code)
+  if (!fiche) return null
+  const notice = produitsParId[fiche.id]
+  return {
+    ...fiche,
+    notice: notice
+      ? {
+          indications: notice.indications,
+          posologie: notice.posologie,
+          administration: notice.administration,
+          precautions: notice.precautions,
+          contreIndications: notice.contreIndications,
+          effetsIndesirables: notice.effetsIndesirables,
+          signesAlerte: notice.signesAlerte,
+          interactions: notice.interactions,
+          conservation: notice.conservation,
+          surdosage: notice.surdosage,
+        }
+      : null,
+  }
 }
 
 export async function getDisponibilite(code) {
-  const medicine = resolveMedicine(code)
-  if (!medicine) return []
-
-  return pharmaciesMock.flatMap((pharmacy) => {
-    const stock = pharmacy.medicines.find((item) => item.id === medicine.id)
-    if (!stock || stock.stock === 'rupture') return []
-    return [{
-      id: pharmacy.id,
-      name: pharmacy.nom,
-      status: pharmacy.statut,
-      closingTime: pharmacy.fermeture,
-      distanceKm: pharmacy.distanceKm,
-      telephone: pharmacy.telephone,
-      stock: stock.stock,
-      prixUnitaire: stock.prixUnitaire,
-    }]
-  })
+  return (await chargerFiche(code))?.disponibilites ?? []
 }
 
 export async function getAlternatives(code) {
-  const medicine = resolveMedicine(code)
-  if (!medicine) return []
-
-  return medicine.alternatives.map((alternativeId) => {
-    const alternative = medicamentsMock.find((item) => item.id === alternativeId)
-    if (!alternative) return null
-    const availability = pharmaciesMock.flatMap((pharmacy) => {
-      const stock = pharmacy.medicines.find((item) => item.id === alternative.id)
-      return stock && stock.stock !== 'rupture' ? [stock.prixUnitaire] : []
-    })
-    return {
-      ...alternative,
-      typeAlternative: alternative.dci === medicine.dci ? 'Même principe actif' : 'Générique',
-      prixMinimum: availability.length ? Math.min(...availability) : null,
-    }
-  }).filter(Boolean)
+  return (await chargerFiche(code))?.alternatives ?? []
 }
 
 export const getProduitParCode = getFicheMedicament
 
+/** Codes de test (mode développement uniquement) : ceux du seeder Laravel */
 export function getCodesDemonstration() {
-  return medicamentsMock.slice(0, 5).map((medicine) => ({
-    code: medicine.code,
-    name: medicine.nom,
-  }))
+  return Object.values(produitsParId).slice(0, 5).map((produit) => ({ code: produit.code, name: produit.nomCommercial }))
 }

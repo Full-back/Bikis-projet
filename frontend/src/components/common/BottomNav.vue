@@ -4,6 +4,7 @@ import { computed, onMounted } from 'vue'
 import { useReservationsStore } from '../../stores/reservationsStore'
 import { useAuthStore } from '../../stores/authStore'
 import { getReservations } from '../../services/reservationsService'
+import { useRappels } from '../../composables/useRappels'
 
 const router = useRouter(); const route = useRoute()
 const reservations = useReservationsStore()
@@ -17,8 +18,11 @@ const tabs = [
   { name: 'home', label: 'Accueil', icon: 'home' },
   { name: 'pharmacies', label: 'Recherche', icon: 'search' },
   { name: 'reservations', label: 'Réservations', icon: 'calendar-check' },
+  { name: 'tracking', label: 'Suivi', icon: 'clock' },
   { name: 'profile', label: 'Profil', icon: 'user' },
 ]
+// Point rouge sur "Suivi" si une prise de médicament est en retard
+const { prisesEnAttente } = useRappels()
 const active = computed(() => {
   if (String(route.name).startsWith('reservation-')) return 'reservations'
   if (String(route.name).startsWith('profile-')) return 'profile'
@@ -38,7 +42,12 @@ const active = computed(() => {
     >
       <span class="bottom-nav__icon" aria-hidden="true">
         <span v-if="tab.name === 'reservations' && reservations.readyCount > 0" class="reservation-count">{{ reservations.readyCount }}</span>
-        <svg v-if="tab.icon === 'home'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <span v-if="tab.name === 'tracking' && prisesEnAttente.length" class="dose-dot" aria-label="Prise en attente"></span>
+        <svg v-if="tab.icon === 'clock'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7.5V12l3 2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <svg v-else-if="tab.icon === 'home'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <path d="m4 10.5 8-6.5 8 6.5v8a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1v-8Z" stroke-linejoin="round" />
         </svg>
         <svg v-else-if="tab.icon === 'search'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -103,6 +112,7 @@ const active = computed(() => {
 .bottom-nav__icon { display: grid; width: 22px; height: 22px; place-items: center; }
 .bottom-nav__icon svg { width: 100%; height: 100%; }
 .reservation-count { position: absolute; top: 4px; left: calc(50% + 4px); display: grid; min-width: 16px; height: 16px; place-items: center; padding: 0 4px; border: 2px solid var(--color-surface); border-radius: 999px; background: var(--color-danger); color: #fff; font-size: 8px; line-height: 1; }
+.dose-dot { position: absolute; top: 6px; left: calc(50% + 7px); width: 9px; height: 9px; border: 2px solid var(--color-surface); border-radius: 50%; background: var(--color-danger); }
 .bottom-nav small { font-size: 10px; font-weight: 800; letter-spacing: .01em; }
 
 @media (min-width: 768px) {

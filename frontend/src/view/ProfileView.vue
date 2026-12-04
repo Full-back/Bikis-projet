@@ -1,9 +1,9 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BottomNav from '../components/common/BottomNav.vue'
 import { useAuthStore } from '../stores/authStore'
-import { ordonnancesMock } from '../mocks/pharmacyDetailMock'
+import { getOrdonnances } from '../services/ordonnancesService'
 import { useReservationsStore } from '../stores/reservationsStore'
 
 const router = useRouter()
@@ -14,7 +14,15 @@ const isSavingProfile = ref(false)
 const profileMessage = ref('')
 const profileErrors = reactive({ name: '', email: '', phone: '', date_naissance: '', general: '' })
 const profileForm = reactive({ name: '', email: '', phone: '', date_naissance: '' })
-const ongoingPrescriptionCount = computed(() => ordonnancesMock.filter((prescription) => prescription.statut === 'En cours').length)
+// Nombre d'ordonnances "en cours" (badge) — sans bloquer la page si l'API échoue
+const ongoingPrescriptionCount = ref(0)
+onMounted(async () => {
+  try {
+    ongoingPrescriptionCount.value = (await getOrdonnances()).filter((prescription) => prescription.statut === 'en_cours').length
+  } catch {
+    ongoingPrescriptionCount.value = 0
+  }
+})
 
 watch(() => auth.user, (user) => {
   profileForm.name = user?.name ?? ''

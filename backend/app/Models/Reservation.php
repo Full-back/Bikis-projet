@@ -10,7 +10,7 @@ use InvalidArgumentException;
 
 class Reservation extends Model
 {
-    protected $fillable = ['user_id', 'pharmacie_id', 'statut', 'total', 'code_retrait', 'delai_retrait', 'motif_refus'];
+    protected $fillable = ['user_id', 'pharmacie_id', 'ordonnance_id', 'statut', 'total', 'code_retrait', 'delai_retrait', 'motif_refus'];
 
     protected $casts = [
         'total' => 'integer',
@@ -100,7 +100,7 @@ class Reservation extends Model
                     ? substr($pharmacie->heure_ouverture, 0, 2) . 'h - ' . substr($pharmacie->heure_fermeture, 0, 2) . 'h'
                     : null,
             ],
-            'ordonnanceId' => null,
+            'ordonnanceId' => $this->ordonnance_id ? (string) $this->ordonnance_id : null,
             'medicaments'  => $this->lignes->map(fn (ReservationLigne $ligne) => [
                 'nom'          => $ligne->nom,
                 'dosage'       => $ligne->dosage,
