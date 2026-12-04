@@ -29,7 +29,9 @@ class CreerPharmacien extends Command
             if (! $this->confirm("La pharmacie « {$slug} » n'existe pas. La créer ?", true)) {
                 return self::FAILURE;
             }
-            $nom = trim((string) $this->ask('Nom de la pharmacie', 'Pharmacie ' . Str::headline($slug)));
+            // Nom proposé : "pharmacie-du-centre" -> "Pharmacie du Centre" (sans doubler "Pharmacie")
+            $base = Str::headline(preg_replace('/^pharmacie-/', '', $slug));
+            $nom = trim((string) $this->ask('Nom de la pharmacie', 'Pharmacie ' . $base));
             $pharmacie = Pharmacie::create([
                 'slug'      => $slug,
                 'nom'       => $nom,
