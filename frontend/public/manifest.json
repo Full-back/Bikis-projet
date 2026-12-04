@@ -7,5 +7,9 @@
   "background_color": "#031b14",
   "theme_color": "#0a2f25",
   "lang": "fr",
-  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "icons": [
+    { "src": "/images/bikis-logo-192x192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/images/bikis-logo-512x512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/images/bikis-logo-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }

@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { useAuthStore } from '../stores/authStore'
 import { useReservationsStore } from '../stores/reservationsStore'
 import { conseilDuJour } from '../data/conseilsSante'
+import { useRappels } from './useRappels'
 
 const CLE_LUES = 'bikis_notifications_lues'
 
@@ -22,6 +23,7 @@ function sauverLues() {
 export function useNotifications() {
   const auth = useAuthStore()
   const reservations = useReservationsStore()
+  const rappels = useRappels()
 
   const notifications = computed(() => {
     const liste = []
@@ -36,9 +38,17 @@ export function useNotifications() {
           lien: { name: 'reservation-detail', params: { id: reservation.id } },
         })
       }
+    }
 
-      // TODO rappels de prise : quand la fonction existera, ajouter ici les prises du jour
-      // ex : { id: 'rappel-12-2026-12-04-08h', type: 'rappel', titre: 'Rappel de prise', texte: 'Amoxicilline 500 mg · 1 gélule', lien: {...} }
+    // Rappels de prise : enregistrés sur l'appareil, donc visibles même sans compte
+    for (const prise of rappels.prisesEnAttente.value) {
+      liste.push({
+        id: `rappel-${prise.rappelId}-${rappels.aujourdhui.value}-${prise.heure}`,
+        type: 'rappel',
+        titre: `Prise de ${prise.heure.replace(':', 'h')}`,
+        texte: [prise.medicament, prise.dose].filter(Boolean).join(' · '),
+        lien: { name: 'reminder' },
+      })
     }
 
     const conseil = conseilDuJour()

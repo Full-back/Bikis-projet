@@ -195,7 +195,7 @@ code {
 .app-container,
 .page__content {
   box-sizing: border-box;
-  width: min(100%, 1120px);
+  width: 100%; /* plein écran sur PC, comme WhatsApp Web */
   margin-inline: auto;
   padding: 82px 18px calc(120px + env(safe-area-inset-bottom, 0px));
 }
@@ -215,7 +215,7 @@ code {
 
 @media (min-width: 720px) {
   .page {
-    padding: 38px 42px 0;
+    padding: 38px 0 0;
   }
 
   .app-container,
@@ -228,7 +228,6 @@ code {
 @media (min-width: 900px) {
   .app-container,
   .page__content {
-    max-width: 1120px;
     padding-inline: 30px;
   }
 }

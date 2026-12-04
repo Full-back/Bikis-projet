@@ -28,7 +28,8 @@ const router = createRouter({
     { path: '/register', name: 'register', component: () => import('../view/RegisterView.vue') },
     { path: '/tracking', name: 'tracking', component: () => import('../view/TrackingView.vue'), meta: { requiresAuth: true } },
     { path: '/messages', name: 'messages', component: () => import('../view/MessagesView.vue'), meta: { requiresAuth: true } },
-    { path: '/reminder', name: 'reminder', component: () => import('../view/ReminderView.vue'), meta: { requiresAuth: true } },
+    // Rappels stockés sur le téléphone : pas besoin de compte
+    { path: '/reminder', alias: '/rappels', name: 'reminder', component: () => import('../view/ReminderView.vue') },
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../view/NotFoundView.vue') },
   ],
 })
