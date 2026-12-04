@@ -6,24 +6,38 @@ use App\Models\Pharmacie;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 /**
- * Crée (ou rattache) un compte pharmacien à une pharmacie.
- *   php artisan bikis:pharmacien jagger contact@jagger.cg
+ * Crée (ou rattache) un compte pharmacien à une pharmacie ; crée aussi la pharmacie si elle n'existe pas.
+ *   php artisan bikis:pharmacien pharmacie-du-centre contact@exemple.cg
  * Le mot de passe est demandé de façon masquée : il n'apparaît jamais dans le code ni l'historique.
  */
 class CreerPharmacien extends Command
 {
-    protected $signature = 'bikis:pharmacien {pharmacie : slug de la pharmacie, ex : jagger} {email : email de connexion} {--nom= : nom affiché}';
+    protected $signature = 'bikis:pharmacien {pharmacie : identifiant de la pharmacie, ex : pharmacie-du-centre} {email : email de connexion} {--nom= : nom affiché}';
 
     protected $description = 'Crée ou rattache un compte pharmacien à une pharmacie';
 
     public function handle(): int
     {
-        $pharmacie = Pharmacie::where('slug', $this->argument('pharmacie'))->first();
+        $slug = Str::slug($this->argument('pharmacie'));
+        $pharmacie = Pharmacie::where('slug', $slug)->first();
+
+        // Pharmacie inconnue : on la crée (le reste se complète ensuite depuis l'espace /pro)
         if (! $pharmacie) {
-            $this->error('Pharmacie introuvable. Slugs disponibles : ' . Pharmacie::pluck('slug')->implode(', '));
-            return self::FAILURE;
+            if (! $this->confirm("La pharmacie « {$slug} » n'existe pas. La créer ?", true)) {
+                return self::FAILURE;
+            }
+            $nom = trim((string) $this->ask('Nom de la pharmacie', 'Pharmacie ' . Str::headline($slug)));
+            $pharmacie = Pharmacie::create([
+                'slug'      => $slug,
+                'nom'       => $nom,
+                'telephone' => $this->ask('Téléphone (facultatif)') ?: null,
+                'quartier'  => $this->ask('Quartier (facultatif)') ?: null,
+                'actif'     => true,
+            ]);
+            $this->info("Pharmacie créée : {$pharmacie->nom} ({$slug}). Horaires, adresse et position se renseignent dans /pro.");
         }
 
         $email = strtolower(trim($this->argument('email')));

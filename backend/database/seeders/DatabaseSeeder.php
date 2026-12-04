@@ -23,10 +23,11 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-        // L'ordre compte : les stocks ont besoin des médicaments
+        // Base de référence des médicaments uniquement.
+        // Les pharmacies ne sont plus fictives : elles sont créées avec
+        // `php artisan bikis:pharmacien {slug} {email}` puis gèrent leurs stocks depuis l'espace /pro.
         $this->call([
             MedicamentSeeder::class,
-            PharmacieSeeder::class,
         ]);
     }
 }
