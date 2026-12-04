@@ -15,6 +15,9 @@ Route::post('/login', [AuthController::class, 'login']);
 // Recherche publique de médicaments (limitée à 60 requêtes / minute)
 Route::get('/medicaments/recherche', [MedicamentController::class, 'recherche'])->middleware('throttle:60,1');
 
+// Liste publique des pharmacies (ouvertes puis les plus proches)
+Route::get('/pharmacies', [PharmacieController::class, 'index'])->middleware('throttle:60,1');
+
 // Fiche publique d'une pharmacie (slug = identifiant texte, ex : "jagger")
 Route::get('/pharmacies/{slug}', [PharmacieController::class, 'show'])
     ->where('slug', '[a-z0-9-]+')

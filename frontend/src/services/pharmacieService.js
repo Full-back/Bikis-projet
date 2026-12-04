@@ -24,6 +24,26 @@ export async function getPharmacie(slug, position = null) {
 }
 
 /**
+ * Liste des pharmacies : ouvertes d'abord, puis les plus proches.
+ * GET /api/pharmacies
+ * @param {{position?: {lat:number,lng:number}|null, garde?: boolean, q?: string}} options
+ */
+export async function getPharmacies({ position = null, garde = false, q = '' } = {}) {
+  const params = {}
+  if (position) Object.assign(params, { lat: position.lat, lng: position.lng })
+  if (garde) params.garde = 1
+  if (q.trim()) params.q = q.trim()
+
+  try {
+    const { data } = await api.get('/pharmacies', { params })
+    return data
+  } catch (error) {
+    if (!error.response) throw new Error('Impossible de joindre le serveur. Vérifiez votre connexion.')
+    throw new Error('Impossible de charger les pharmacies.')
+  }
+}
+
+/**
  * Position GPS du client si elle est disponible rapidement, sinon null.
  * N'affiche pas de nouvelle demande si l'utilisateur a déjà refusé.
  */
