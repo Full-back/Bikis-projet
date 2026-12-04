@@ -67,16 +67,23 @@ async function copyText(text, field) {
   }
 }
 
-function confirmCancellation() {
-  if (annulerReservation(reservation.value.id)) {
+async function confirmCancellation() {
+  try {
+    reservation.value = await annulerReservation(reservation.value.id)
     showCancelDialog.value = false
-    loadReservation()
+  } catch (error) {
+    showCancelDialog.value = false
+    errorMessage.value = error.message
   }
 }
 
-function simulateResponse() {
-  simulerReponsePharmacie(reservation.value.id)
-  loadReservation()
+// Développement uniquement : fait avancer le statut comme le ferait la pharmacie
+async function simulateResponse() {
+  try {
+    reservation.value = await simulerReponsePharmacie(reservation.value.id)
+  } catch (error) {
+    errorMessage.value = error.message
+  }
 }
 
 function bookAgain() {
@@ -93,6 +100,7 @@ watch(() => route.params.id, loadReservation, { immediate: true })
     <section v-else-if="state === 'not-found'" class="surface state-panel"><h1>Réservation introuvable</h1><p>Cette réservation n’existe pas ou n’est plus disponible.</p><button class="primary-button" type="button" @click="router.push({ name: 'reservations' })">Retour aux réservations</button></section>
 
     <template v-else-if="reservation">
+      <p v-if="errorMessage" class="inline-alert" role="alert">{{ errorMessage }}</p>
       <header class="detail-header"><button class="back-button" type="button" aria-label="Retour aux réservations" @click="router.push({ name: 'reservations' })">‹</button><div><h1>{{ reservation.pharmacie?.name }}</h1><p>{{ formatDateTime(reservation.creeLe) }}</p></div><span class="status-badge" :class="`status-badge--${statusInfo.tone}`">{{ statusInfo.label }}</span></header>
 
       <section class="surface timeline-section"><h2>Suivi de la réservation</h2><ol class="timeline"><li v-for="(step, index) in timeline" :key="`${step.id}-${index}`" :class="{ 'timeline-step--complete': step.date, 'timeline-step--current': reservation.statut === step.id }"><span class="timeline-marker">{{ step.date ? '✓' : '' }}</span><div><strong>{{ step.label }}</strong><small v-if="step.date">{{ formatDateTime(step.date) }}</small><small v-else>À venir</small><p v-if="step.id === 'refusee' && reservation.motifRefus">{{ reservation.motifRefus }}</p></div></li></ol></section>
@@ -114,6 +122,7 @@ watch(() => route.params.id, loadReservation, { immediate: true })
 </template>
 
 <style scoped>
+.inline-alert { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: #fdecea; color: #8a1f17; font-size: 13px; font-weight: 700; }
 .reservation-detail-page {
   text-align: left;
 }

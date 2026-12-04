@@ -1,76 +1,40 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { pharmaciesMock, reservationsMock } from '../mocks/pharmacyDetailMock'
 
-function makeCode() {
-  return Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0')
-}
-
+/**
+ * Cache des réservations reçues du serveur (la vraie source est l'API Laravel).
+ * Rempli par services/reservationsService.js ; sert aux badges "prête"
+ * (barre du bas, profil) et à l'écran de confirmation.
+ */
 export const useReservationsStore = defineStore('reservations', () => {
-  const reservations = ref(reservationsMock.map((reservation) => ({
-    ...reservation,
-    medicaments: reservation.medicaments.map((medicine) => ({ ...medicine })),
-    historique: reservation.historique.map((step) => ({ ...step })),
-  })))
+  const reservations = ref([])
   const pendingConfirmationId = ref(null)
+  const charge = ref(false) // liste complète déjà reçue du serveur ?
   const readyCount = computed(() => reservations.value.filter((reservation) => reservation.statut === 'prete').length)
 
   function getReservationById(id) {
-    return reservations.value.find((reservation) => reservation.id === id) ?? null
+    return reservations.value.find((reservation) => reservation.id === String(id)) ?? null
   }
 
-  function createReservation({ pharmacyId, ordonnanceId = null, medicines }) {
-    const pharmacy = pharmaciesMock.find((item) => item.id === pharmacyId)
-    if (!pharmacy || !medicines.length) return null
-    const now = new Date().toISOString()
-    const selectedMedicines = medicines.map((medicine) => ({
-      nom: medicine.name ?? medicine.nom,
-      dosage: medicine.dosage,
-      quantite: medicine.quantity ?? medicine.quantite ?? 1,
-      prixUnitaire: medicine.prixUnitaire,
-    }))
-    const reservation = {
-      id: `reservation-${Date.now()}`,
-      pharmacieId: pharmacyId,
-      ordonnanceId,
-      medicaments: selectedMedicines,
-      total: selectedMedicines.reduce((sum, medicine) => sum + medicine.prixUnitaire * medicine.quantite, 0),
-      statut: 'attente',
-      historique: [{ statut: 'attente', date: now }],
-      codeRetrait: makeCode(),
-      delaiRetrait: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      motifRefus: null,
-      creeLe: now,
-    }
-    reservations.value.unshift(reservation)
-    pendingConfirmationId.value = reservation.id
-    return reservation
+  /** Remplace toute la liste (après GET /reservations) */
+  function remplacer(liste) {
+    reservations.value = liste
+    charge.value = true
   }
 
-  function cancelReservation(id) {
-    const reservation = getReservationById(id)
-    if (!reservation || !['attente', 'acceptee'].includes(reservation.statut)) return false
-    reservation.statut = 'annulee'
-    reservation.historique.push({ statut: 'annulee', date: new Date().toISOString() })
-    return true
+  /** Ajoute ou met à jour une réservation (après création, annulation...) */
+  function enregistrer(reservation) {
+    const index = reservations.value.findIndex((item) => item.id === reservation.id)
+    if (index === -1) reservations.value.unshift(reservation)
+    else reservations.value[index] = reservation
   }
 
-  function simulatePharmacyResponse(id) {
-    const reservation = getReservationById(id)
-    if (!reservation) return false
-    const now = new Date().toISOString()
-    if (reservation.statut === 'attente') {
-      reservation.statut = 'acceptee'
-      reservation.historique.push({ statut: 'acceptee', date: now })
-      return true
-    }
-    if (reservation.statut === 'acceptee') {
-      reservation.statut = 'prete'
-      reservation.historique.push({ statut: 'prete', date: now })
-      return true
-    }
-    return false
+  /** À appeler à la déconnexion : ne pas laisser les données du compte précédent */
+  function vider() {
+    reservations.value = []
+    pendingConfirmationId.value = null
+    charge.value = false
   }
 
-  return { reservations, pendingConfirmationId, readyCount, getReservationById, createReservation, cancelReservation, simulatePharmacyResponse }
+  return { reservations, pendingConfirmationId, charge, readyCount, getReservationById, remplacer, enregistrer, vider }
 })

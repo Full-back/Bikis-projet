@@ -1,10 +1,18 @@
 <script setup>
 import { useRoute, useRouter } from 'vue-router'
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useReservationsStore } from '../../stores/reservationsStore'
+import { useAuthStore } from '../../stores/authStore'
+import { getReservations } from '../../services/reservationsService'
 
 const router = useRouter(); const route = useRoute()
 const reservations = useReservationsStore()
+const auth = useAuthStore()
+
+// Charge les réservations une seule fois (pour le badge "prête"), si connecté
+onMounted(() => {
+  if (auth.isAuthenticated && !reservations.charge) getReservations('toutes', reservations).catch(() => {})
+})
 const tabs = [
   { name: 'home', label: 'Accueil', icon: 'home' },
   { name: 'pharmacies', label: 'Recherche', icon: 'search' },

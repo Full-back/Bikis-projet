@@ -1,40 +1,80 @@
-import { pharmaciesMock } from '../mocks/pharmacyDetailMock'
+import api from './api'
 import { useReservationsStore } from '../stores/reservationsStore'
 
-const activeStatuses = ['attente', 'acceptee', 'prete']
-const finishedStatuses = ['recuperee', 'annulee', 'refusee', 'expiree']
-
-function wait(milliseconds = 180) {
-  return new Promise((resolve) => window.setTimeout(resolve, milliseconds))
+/** Message clair à partir d'une erreur axios */
+function messageErreur(error, defaut) {
+  if (!error.response) return 'Impossible de joindre le serveur. Vérifiez votre connexion.'
+  if (error.response.status === 401) return 'Connectez-vous pour accéder à vos réservations.'
+  if (error.response.status === 429) return 'Trop de demandes. Patientez un moment.'
+  // Erreur de validation Laravel (ex : médicament plus disponible)
+  const erreurs = error.response.data?.errors
+  if (erreurs) return Object.values(erreurs).flat()[0]
+  return error.response.data?.message || defaut
 }
 
+/** GET /api/reservations?filtre=toutes|en-cours|terminees */
 export async function getReservations(filtre = 'toutes', store = useReservationsStore()) {
-  await wait()
-  let filtered = [...store.reservations]
-  if (filtre === 'en-cours') filtered = filtered.filter((reservation) => activeStatuses.includes(reservation.statut))
-  if (filtre === 'terminees') filtered = filtered.filter((reservation) => finishedStatuses.includes(reservation.statut))
-  return filtered.map((reservation) => ({
-    ...reservation,
-    pharmacie: pharmaciesMock.find((pharmacy) => pharmacy.id === reservation.pharmacieId) ?? null,
-  }))
+  try {
+    const { data } = await api.get('/reservations', { params: { filtre } })
+    if (filtre === 'toutes') store.remplacer(data)
+    else data.forEach(store.enregistrer)
+    return data
+  } catch (error) {
+    throw new Error(messageErreur(error, 'Impossible de charger vos réservations.'))
+  }
 }
 
+/** GET /api/reservations/{id}  -> la réservation, ou null si introuvable */
 export async function getReservationParId(id, store = useReservationsStore()) {
-  await wait()
-  const reservation = store.getReservationById(id)
-  if (!reservation) return null
-  const pharmacie = pharmaciesMock.find((item) => item.id === reservation.pharmacieId) ?? null
-  return { ...reservation, pharmacie }
+  // Anciens identifiants fictifs ("reservation-101") : n'existent pas en base
+  if (!/^\d+$/.test(String(id))) return null
+  try {
+    const { data } = await api.get(`/reservations/${id}`)
+    store.enregistrer(data)
+    return data
+  } catch (error) {
+    if (error.response?.status === 404) return null
+    throw new Error(messageErreur(error, 'Le suivi est temporairement indisponible.'))
+  }
 }
 
-export function creerReservation(details, store = useReservationsStore()) {
-  return store.createReservation(details)
+/**
+ * POST /api/reservations
+ * On envoie seulement les identifiants et quantités : le serveur calcule les prix.
+ * @param {{pharmacyId: string, medicines: Array<{id: string, quantity?: number}>}} details
+ */
+export async function creerReservation({ pharmacyId, medicines }, store = useReservationsStore()) {
+  try {
+    const { data } = await api.post('/reservations', {
+      pharmacie: pharmacyId,
+      medicaments: medicines.map((medicine) => ({ id: medicine.id, quantite: medicine.quantity ?? medicine.quantite ?? 1 })),
+    })
+    store.enregistrer(data)
+    store.pendingConfirmationId = data.id
+    return data
+  } catch (error) {
+    throw new Error(messageErreur(error, 'La réservation n’a pas pu être envoyée. Réessayez.'))
+  }
 }
 
-export function annulerReservation(id, store = useReservationsStore()) {
-  return store.cancelReservation(id)
+/** POST /api/reservations/{id}/annuler */
+export async function annulerReservation(id, store = useReservationsStore()) {
+  try {
+    const { data } = await api.post(`/reservations/${id}/annuler`)
+    store.enregistrer(data)
+    return data
+  } catch (error) {
+    throw new Error(messageErreur(error, 'L’annulation a échoué. Réessayez.'))
+  }
 }
 
-export function simulerReponsePharmacie(id, store = useReservationsStore()) {
-  return store.simulatePharmacyResponse(id)
+/** POST /api/reservations/{id}/simuler  (développement uniquement : remplace la pharmacie) */
+export async function simulerReponsePharmacie(id, store = useReservationsStore()) {
+  try {
+    const { data } = await api.post(`/reservations/${id}/simuler`)
+    store.enregistrer(data)
+    return data
+  } catch (error) {
+    throw new Error(messageErreur(error, 'Simulation impossible.'))
+  }
 }

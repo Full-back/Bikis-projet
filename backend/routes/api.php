@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MedicamentController;
 use App\Http\Controllers\PharmacieController;
 use App\Http\Controllers\OrdonnanceController;
+use App\Http\Controllers\ReservationController;
 
 Route::get('/ping',fn ()=>'Bikis API OK');
 Route ::post('/register', [AuthController::class, 'register']);
@@ -33,6 +34,14 @@ Route::middleware('auth:sanctum')->group(function () {
     // Lecture d'ordonnance par Claude : payant, donc réservé aux comptes
     // connectés et limité à 10 scans par heure et par utilisateur
     Route::post('/ordonnances/scan', [OrdonnanceController::class, 'scan'])->middleware('throttle:10,60');
+
+    // Réservations du client connecté
+    Route::get('/reservations', [ReservationController::class, 'index']);
+    Route::get('/reservations/{id}', [ReservationController::class, 'show'])->whereNumber('id');
+    Route::post('/reservations', [ReservationController::class, 'store'])->middleware('throttle:20,60');
+    Route::post('/reservations/{id}/annuler', [ReservationController::class, 'annuler'])->whereNumber('id');
+    // Développement uniquement (renvoie 404 en production) : simule la réponse de la pharmacie
+    Route::post('/reservations/{id}/simuler', [ReservationController::class, 'simuler'])->whereNumber('id');
 });
 
 Route::get('/user', function (Request $request) {

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import api from '../services/api'
+import { useReservationsStore } from './reservationsStore'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -54,6 +55,8 @@ export const useAuthStore = defineStore('auth', {
       this.token = null
       this.suggereAidant = false
       localStorage.removeItem('bikis_token')
+      // Ne pas laisser les réservations du compte précédent visibles
+      useReservationsStore().vider()
     },
   },
 })
