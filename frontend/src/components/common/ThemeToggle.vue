@@ -1,10 +1,10 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 
 const isDark = ref(false)
 function applyTheme() { document.body.dataset.theme = isDark.value ? 'dark' : 'light' }
-onMounted(() => { isDark.value = localStorage.getItem('bikis-theme') === 'dark'; applyTheme() })
-watch(isDark, (value) => { localStorage.setItem('bikis-theme', value ? 'dark' : 'light'); applyTheme() })
+applyTheme()
+watch(isDark, applyTheme)
 </script>
 
 <template>

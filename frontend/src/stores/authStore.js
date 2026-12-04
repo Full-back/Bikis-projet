@@ -1,31 +1,59 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import api from '../services/api'
 
-export const useAuthStore = defineStore('auth', () => {
-  const savedUser = JSON.parse(localStorage.getItem('bikis-user') || 'null')
-  const user = ref(savedUser || { firstName: '', lastName: '', email: '', phone: '', city: 'Brazzaville' })
-  const isAuthenticated = ref(false)
+export const useAuthStore = defineStore('auth', {
+  state: () => ({
+    user: null,
+    token: localStorage.getItem('bikis_token'),
+    suggereAidant: false,
+  }),
 
-  function register(profile) {
-    user.value = { ...user.value, ...profile }
-    localStorage.setItem('bikis-user', JSON.stringify(user.value))
-    isAuthenticated.value = true
-  }
+  getters: {
+    isAuthenticated: (state) => !!state.token,
+  },
 
-  function login(identifier) {
-    const normalizedIdentifier = identifier.trim().toLowerCase()
-    const matchesEmail = user.value.email?.toLowerCase() === normalizedIdentifier
-    const matchesPhone = user.value.phone?.replace(/\s/g, '') === identifier.replace(/\s/g, '')
+  actions: {
+    _setSession(data) {
+      this.user = data.user
+      this.token = data.token
+      localStorage.setItem('bikis_token', data.token)
+    },
 
-    if (!user.value.firstName || (!matchesEmail && !matchesPhone)) return false
+    async register(form) {
+      const { data } = await api.post('/register', form)
+      this._setSession(data)
+      this.suggereAidant = data.suggere_aidant
+    },
 
-    isAuthenticated.value = true
-    return true
-  }
+    async login(identifiant, password) {
+      const { data } = await api.post('/login', { identifiant, password })
+      this._setSession(data)
+    },
 
-  function logout() {
-    isAuthenticated.value = false
-  }
+    async fetchMe() {
+      if (!this.token) return
+      try {
+        const { data } = await api.get('/me')
+        this.user = data
+      } catch (err) {
+        if (err.response?.status === 401) this.logoutLocal()
+      }
+    },
 
-  return { user, isAuthenticated, register, login, logout }
+    async updateProfile(payload) {
+      const { data } = await api.put('/me', payload)
+      this.user = data
+    },
+
+    async logout() {
+      try { await api.post('/logout') } finally { this.logoutLocal() }
+    },
+
+    logoutLocal() {
+      this.user = null
+      this.token = null
+      this.suggereAidant = false
+      localStorage.removeItem('bikis_token')
+    },
+  },
 })

@@ -16,7 +16,7 @@
         </span>
       </div>
 
-      <form class="auth-form" @submit.prevent="handleRegister">
+      <form v-if="!registrationComplete" class="auth-form" @submit.prevent="handleRegister">
         <template v-if="currentStep === 1">
           <div class="step-heading"><span>Étape 1 sur 3</span><h2>Parlez-nous de vous</h2><p>Commencez avec votre identité.</p></div>
           <div class="name-fields">
@@ -47,9 +47,9 @@
             <p v-if="errors.phone" class="error">{{ errors.phone }}</p>
           </div>
           <div class="field">
-            <label for="city">Ville</label>
-            <input id="city" v-model="form.city" type="text" placeholder="ex. Pointe-Noire" autocomplete="address-level2" />
-            <p v-if="errors.city" class="error">{{ errors.city }}</p>
+            <label for="dateNaissance">Date de naissance</label>
+            <input id="dateNaissance" v-model="form.date_naissance" type="date" autocomplete="bday" />
+            <p v-if="errors.date_naissance" class="error">{{ errors.date_naissance }}</p>
           </div>
         </template>
 
@@ -82,7 +82,12 @@
         </div>
       </form>
 
-      <p class="switch-auth">
+      <section v-if="registrationComplete" class="registration-success" role="status">
+        <p>Votre compte a été créé. Votre profil pourrait bénéficier de l’ajout d’un aidant, que vous pourrez gérer depuis votre compte.</p>
+        <button class="submit-btn" type="button" @click="router.push({ name: 'home' })">Continuer vers l’accueil</button>
+      </section>
+
+      <p v-if="!registrationComplete" class="switch-auth">
         Déjà un compte ?
         <router-link :to="{ name: 'login' }">Se connecter</router-link>
       </p>
@@ -103,7 +108,7 @@ const form = reactive({
   firstName: '',
   phone: '',
   email: '',
-  city: '',
+  date_naissance: '',
   password: '',
   passwordConfirm: '',
   acceptTerms: false,
@@ -114,13 +119,14 @@ const errors = reactive({
   firstName: '',
   phone: '',
   email: '',
-  city: '',
+  date_naissance: '',
   password: '',
   passwordConfirm: '',
 })
 
 const generalError = ref('')
 const loading = ref(false)
+const registrationComplete = ref(false)
 const currentStep = ref(1)
 
 function clearErrors(keys = Object.keys(errors)) {
@@ -143,17 +149,22 @@ function validateStep(step) {
   }
 
   if (step === 2) {
-    clearErrors(['phone', 'email', 'city'])
-    if (!/^[0-9+ ]{8,15}$/.test(form.phone.trim())) {
+    clearErrors(['phone', 'email', 'date_naissance'])
+    if (!form.phone.trim() && !form.email.trim()) {
+      errors.phone = 'Renseignez un téléphone ou une adresse email.'
+      errors.email = 'Renseignez un téléphone ou une adresse email.'
+      valid = false
+    }
+    if (form.phone.trim() && !/^[0-9+ ]{8,15}$/.test(form.phone.trim())) {
       errors.phone = 'Numéro de téléphone invalide.'
       valid = false
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       errors.email = 'Adresse email invalide.'
       valid = false
     }
-    if (!form.city.trim()) {
-      errors.city = 'Veuillez indiquer votre ville.'
+    if (!form.date_naissance) {
+      errors.date_naissance = 'Veuillez indiquer votre date de naissance.'
       valid = false
     }
   }
@@ -199,16 +210,40 @@ async function handleRegister() {
 
   loading.value = true
   try {
-    auth.register({
-      firstName: form.firstName.trim(),
-      lastName: form.lastName.trim(),
-      email: form.email.trim(),
-      phone: form.phone.trim(),
-      city: form.city.trim(),
+    await auth.register({
+      name: `${form.firstName.trim()} ${form.lastName.trim()}`.trim(),
+      email: form.email.trim() || null,
+      phone: form.phone.trim() || null,
+      date_naissance: form.date_naissance,
+      password: form.password,
+      password_confirmation: form.passwordConfirm,
     })
-    router.push('/')
+    if (auth.suggereAidant) {
+      registrationComplete.value = true
+    } else {
+      router.push({ name: 'home' })
+    }
   } catch (err) {
-    generalError.value = "Une erreur est survenue. Veuillez réessayer."
+    const serverErrors = err.response?.status === 422 ? err.response.data.errors ?? {} : {}
+    const fieldMap = {
+      name: 'firstName',
+      email: 'email',
+      phone: 'phone',
+      date_naissance: 'date_naissance',
+      password: 'password',
+      password_confirmation: 'passwordConfirm',
+    }
+    Object.entries(serverErrors).forEach(([field, messages]) => {
+      const target = fieldMap[field]
+      if (target) errors[target] = messages?.[0] ?? 'Valeur invalide.'
+    })
+    const firstField = Object.keys(serverErrors)[0]
+    if (firstField) {
+      currentStep.value = ['name'].includes(firstField) ? 1 : ['email', 'phone', 'date_naissance'].includes(firstField) ? 2 : 3
+      if (!fieldMap[firstField]) generalError.value = serverErrors[firstField]?.[0] ?? 'Veuillez vérifier les informations saisies.'
+    } else {
+      generalError.value = "Une erreur est survenue. Veuillez réessayer."
+    }
   } finally {
     loading.value = false
   }
@@ -301,7 +336,8 @@ label {
 input[type='text'],
 input[type='tel'],
 input[type='email'],
-input[type='password'] {
+input[type='password'],
+input[type='date'] {
   width: 100%;
   padding: 13px 14px;
   border: 1px solid #d7e2da;
@@ -384,6 +420,9 @@ input:focus {
   font-weight: 600;
   text-decoration: none;
 }
+
+.registration-success { display: grid; gap: 14px; color: #263d34; font-size: 14px; line-height: 1.5; text-align: center; }
+.registration-success p { margin: 0; }
 
 @media (max-width: 480px) {
   .auth-page { padding: 20px 14px; }

@@ -7,6 +7,7 @@ import RecapTotal from '../components/RecapTotal.vue'
 import { useOrdonnanceStore } from '../stores/ordonnanceStore'
 import { creerReservation } from '../services/reservationsService'
 import { useReservationsStore } from '../stores/reservationsStore'
+import { getPositionRapide } from '../services/pharmacieService'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,22 +23,19 @@ const mapUrl = computed(() => {
   return `https://www.google.com/maps/dir/?api=1&destination=${pharmacy.value.latitude},${pharmacy.value.longitude}`
 })
 
-function wait(milliseconds) {
-  return new Promise((resolve) => window.setTimeout(resolve, milliseconds))
-}
-
 async function loadPharmacy() {
   state.value = 'loading'
-  await wait(500)
 
-  if (route.params.id === 'erreur') {
+  try {
+    // Vraies données depuis Laravel (GET /api/pharmacies/{slug})
+    const position = await getPositionRapide()
+    const found = await ordonnance.chargerPharmacie(String(route.params.id), position)
+    if (!found) {
+      state.value = 'not-found'
+      return
+    }
+  } catch {
     state.value = 'error'
-    return
-  }
-
-  const found = ordonnance.pharmacies.some((item) => item.id === route.params.id)
-  if (!found) {
-    state.value = 'not-found'
     return
   }
 
@@ -106,12 +104,22 @@ watch(() => [route.params.id, retryKey.value], loadPharmacy, { immediate: true }
       <template v-else-if="pharmacy">
         <header class="detail-header">
           <button class="back-button" type="button" aria-label="Retour aux résultats" @click="goToResults">‹</button>
-          <div class="detail-title"><h1>{{ pharmacy.name }}</h1><p>{{ pharmacy.distanceKm.toFixed(1) }} km de vous</p></div>
+          <div class="detail-title">
+            <h1>{{ pharmacy.name }}</h1>
+            <p>
+              <template v-if="pharmacy.distanceKm != null">{{ pharmacy.distanceKm.toFixed(1) }} km de vous</template>
+              <template v-else>{{ pharmacy.quartier || 'Brazzaville' }}</template>
+              <span v-if="pharmacy.repere"> · {{ pharmacy.repere }}</span>
+            </p>
+            <span v-if="pharmacy.deGarde" class="garde-badge">De garde</span>
+          </div>
         </header>
 
         <div class="pharmacy-status" :class="pharmacy.status === 'ouverte' ? 'pharmacy-status--open' : 'pharmacy-status--closed'">
           <span class="status-dot" aria-hidden="true"></span>
-          {{ pharmacy.status === 'ouverte' ? `Ouverte jusqu'à ${pharmacy.closingTime}` : 'Fermée' }}
+          <template v-if="pharmacy.status !== 'ouverte'">Fermée</template>
+          <template v-else-if="pharmacy.deGarde">Ouverte · pharmacie de garde</template>
+          <template v-else>Ouverte jusqu'à {{ pharmacy.closingTime }}</template>
         </div>
 
         <div class="contact-actions">
@@ -159,6 +167,7 @@ watch(() => [route.params.id, retryKey.value], loadPharmacy, { immediate: true }
 .pharmacy-status--open { background: var(--color-primary-light); color: var(--color-primary); }.pharmacy-status--closed { background: color-mix(in srgb, var(--color-text-muted) 14%, var(--color-bg)); color: var(--color-text); }.status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .contact-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 18px; }.contact-button { display: grid; min-height: 44px; place-items: center; border: 1px solid var(--color-primary); border-radius: var(--radius-sm); background: transparent; color: var(--color-primary); font-size: 13px; font-weight: 800; text-decoration: none; }
 .availability-summary { margin-bottom: 12px; padding: 11px 14px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 800; }.availability-summary--complete { background: var(--color-primary-light); color: var(--color-primary); }.availability-summary--partial { background: color-mix(in srgb, var(--color-accent) 24%, var(--color-bg)); color: var(--color-text); }.availability-summary--none { background: color-mix(in srgb, var(--color-text-muted) 14%, var(--color-bg)); color: var(--color-text); }
+.garde-badge { display: inline-block; margin-top: 5px; padding: 2px 8px; border-radius: var(--radius-full); background: var(--color-primary); color: #fff; font-size: 11px; font-weight: 800; }
 .medicine-list { display: grid; gap: 9px; }.opening-note { margin: 12px 0 0; color: var(--color-text-muted); font-size: 12px; }
 .sticky-reservation { position: fixed; z-index: 19; bottom: calc(94px + env(safe-area-inset-bottom, 0px)); left: 50%; display: grid; width: min(calc(100% - 24px), 720px); gap: 2px; padding: 8px; transform: translateX(-50%); border: 1px solid var(--color-border); border-radius: 14px; background: color-mix(in srgb, var(--color-bg) 95%, transparent); box-shadow: 0 8px 24px rgb(31 92 76 / 16%); backdrop-filter: blur(14px); }
 .action-button { display: grid; min-height: 48px; place-items: center; padding: 10px 14px; border-radius: var(--radius-sm); font: inherit; font-size: 13px; font-weight: 800; text-align: center; cursor: pointer; }.action-button--primary { border: 0; background: var(--color-primary); color: #fff; }.action-button--primary:disabled { background: #77867e; cursor: not-allowed; }

@@ -21,15 +21,7 @@ const locationAvailable = ref(false)
 const locationPermissionDenied = ref(false)
 const neighborhood = ref('')
 const isNeighborhoodEntryOpen = ref(false)
-const recentSearches = ref(readRecentSearches())
-
-function readRecentSearches() {
-  try {
-    return JSON.parse(localStorage.getItem('bikis-recherches-recentes') ?? '[]').slice(0, 5)
-  } catch {
-    return []
-  }
-}
+const recentSearches = ref([])
 
 const query = computed(() => String(route.query.q ?? '').trim())
 const matchingMedicine = computed(() => medicines.value[0] ?? null)
@@ -49,7 +41,16 @@ function saveRecentSearch(value) {
   if (!value.trim()) return
   const normalized = value.trim()
   recentSearches.value = [normalized, ...recentSearches.value.filter((item) => item.toLocaleLowerCase('fr') !== normalized.toLocaleLowerCase('fr'))].slice(0, 5)
-  localStorage.setItem('bikis-recherches-recentes', JSON.stringify(recentSearches.value))
+}
+
+// Position GPS du client, envoyée à l'API pour calculer les distances
+const userPosition = ref(null)
+let locationPromise = null
+
+// Demande la position une seule fois, même si plusieurs recherches s'enchaînent
+function ensureLocation() {
+  locationPromise ??= checkLocation()
+  return locationPromise
 }
 
 async function checkLocation() {
@@ -60,6 +61,9 @@ async function checkLocation() {
   try {
     const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 3000, maximumAge: 300000 }))
     locationAvailable.value = Number.isFinite(position.coords.latitude)
+    if (locationAvailable.value) {
+      userPosition.value = { lat: position.coords.latitude, lng: position.coords.longitude }
+    }
   } catch (error) {
     locationAvailable.value = false
     locationPermissionDenied.value = error.code === error.PERMISSION_DENIED
@@ -77,7 +81,8 @@ async function loadResults(value = query.value) {
   state.value = 'loading'
   errorMessage.value = ''
   try {
-    const response = await getPharmaciesParMedicament(cleanQuery)
+    await ensureLocation()
+    const response = await getPharmaciesParMedicament(cleanQuery, userPosition.value)
     results.value = response.pharmacies
     medicines.value = response.medicines
     alternatives.value = response.alternatives
@@ -116,7 +121,6 @@ function openPharmacy(pharmacy) {
 
 function clearHistory() {
   recentSearches.value = []
-  localStorage.removeItem('bikis-recherches-recentes')
 }
 
 function searchAlternative(alternative) {
@@ -138,7 +142,7 @@ watch(() => route.query.q, (value) => {
 watch(() => route.query.tri, (value) => {
   filter.value = ['toutes', 'ouvertes', 'proches', 'prix'].includes(value) ? value : 'toutes'
 })
-onMounted(checkLocation)
+onMounted(ensureLocation)
 </script>
 
 <template>

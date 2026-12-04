@@ -15,11 +15,18 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        // firstOrCreate : ne recrée pas l'utilisateur s'il existe déjà
+        if (! User::where('email', 'test@example.com')->exists()) {
+            User::factory()->create([
+                'name' => 'Test User',
+                'email' => 'test@example.com',
+            ]);
+        }
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        // L'ordre compte : les stocks ont besoin des médicaments
+        $this->call([
+            MedicamentSeeder::class,
+            PharmacieSeeder::class,
         ]);
     }
 }

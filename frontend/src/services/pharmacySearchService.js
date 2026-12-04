@@ -1,40 +1,34 @@
-import { medicamentsMock, pharmaciesMock } from '../mocks/pharmacyDetailMock'
+import api from './api'
 
-function normalize(value) {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr').trim()
-}
+/**
+ * Recherche un médicament et les pharmacies qui l'ont en stock.
+ * Appelle GET /api/medicaments/recherche (Laravel).
+ *
+ * @param {string} query            Texte saisi (nom, DCI, code-barres...)
+ * @param {{lat:number,lng:number}|null} position  Position GPS du client (facultative)
+ * @returns {Promise<{medicines: Array, pharmacies: Array, alternatives: string[]}>}
+ */
+export async function getPharmaciesParMedicament(query, position = null) {
+  const params = { q: query }
+  if (position) {
+    params.lat = position.lat
+    params.lng = position.lng
+  }
 
-export async function getPharmaciesParMedicament(query) {
-  await new Promise((resolve) => window.setTimeout(resolve, 500))
-  if (normalize(query) === 'erreur') throw new Error('La recherche est temporairement indisponible.')
-
-  const normalizedQuery = normalize(query)
-  const matchingMedicines = medicamentsMock.filter((medicine) => [`${medicine.nom} ${medicine.dosage}`, medicine.nom, medicine.dci, medicine.code, medicine.id, ...medicine.alternatives]
-    .some((candidate) => normalize(candidate).includes(normalizedQuery)))
-
-  const pharmacies = matchingMedicines.flatMap((medicine) => pharmaciesMock
-    .map((pharmacy) => {
-      const stock = pharmacy.medicines.find((item) => item.id === medicine.id)
-      if (!stock || stock.stock === 'rupture') return null
-      return {
-        id: pharmacy.id,
-        name: pharmacy.name,
-        status: pharmacy.status,
-        closingTime: pharmacy.closingTime,
-        distanceKm: pharmacy.distanceKm,
-        telephone: pharmacy.telephone,
-        medicineId: medicine.id,
-        medicineName: medicine.nom,
-        dosage: medicine.dosage,
-        stock: stock.stock,
-        prixUnitaire: stock.prixUnitaire,
-      }
-    })
-    .filter(Boolean))
-
-  return {
-    medicines: matchingMedicines,
-    pharmacies,
-    alternatives: [...new Set(matchingMedicines.flatMap((medicine) => medicine.alternatives.map((alternativeId) => medicamentsMock.find((item) => item.id === alternativeId)?.nom).filter(Boolean)))],
+  try {
+    const { data } = await api.get('/medicaments/recherche', { params })
+    return data
+  } catch (error) {
+    // Pas de réponse du tout : serveur éteint ou pas de réseau
+    if (!error.response) {
+      throw new Error('Impossible de joindre le serveur. Vérifiez votre connexion.')
+    }
+    if (error.response.status === 422) {
+      throw new Error('Saisissez au moins 2 caractères.')
+    }
+    if (error.response.status === 429) {
+      throw new Error('Trop de recherches. Patientez une minute.')
+    }
+    throw new Error('La recherche est temporairement indisponible.')
   }
 }

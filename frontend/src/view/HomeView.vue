@@ -16,7 +16,8 @@ const selectedPrescription = ref(null)
 const fileInput = ref(null)
 const searchInput = ref(null)
 const isNotificationMenuOpen = ref(false)
-const displayName = computed(() => [auth.user.firstName, auth.user.lastName].filter(Boolean).join(' '))
+const firstName = computed(() => auth.user?.name?.split(' ')[0] ?? '')
+const displayName = computed(() => auth.user?.name ?? '')
 
 const notifications = ref([
   { id: 1, title: 'Réservation prête', text: 'Votre Amoxicilline est disponible.', time: 'Il y a 10 min', unread: true },
@@ -85,7 +86,7 @@ function onPrescriptionSelected(event) {
       <section class="welcome-block" :style="{ '--welcome-image': `url(${pharmacyImage})` }" aria-labelledby="welcome-title">
         <div class="welcome-block__overlay"></div>
         <div class="welcome-block__content">
-          <p class="home__greeting">{{ auth.isAuthenticated ? `Bonjour ${displayName}` : 'Bienvenue sur Bikis' }} <span aria-hidden="true"></span></p>
+          <p class="home__greeting">{{ auth.isAuthenticated ? `Bonjour ${firstName}` : 'Bienvenue sur Bikis' }} <span aria-hidden="true"></span></p>
           <h1 id="welcome-title" class="home__name">{{ auth.isAuthenticated ? displayName : 'Votre santé, simplifiée' }}</h1>
           <p class="home__subtitle">Trouvez vos médicaments et pharmacies<br />en temps réel à Brazzaville.</p>
         </div>

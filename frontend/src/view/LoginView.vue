@@ -8,15 +8,27 @@ const auth = useAuthStore()
 const loginIdentifier = ref('')
 const password = ref('')
 const errorMessage = ref('')
+const loading = ref(false)
 
-function submit() {
+async function submit() {
   errorMessage.value = ''
-  if (!auth.login(loginIdentifier.value)) {
-    errorMessage.value = 'Aucun compte ne correspond à cet email ou numéro de téléphone.'
-    return
-  }
+  loading.value = true
 
-  router.push({ name: 'home' })
+  try {
+    await auth.login(loginIdentifier.value.trim(), password.value)
+    router.push({ name: 'home' })
+  } catch (err) {
+    if (!err.response) {
+      errorMessage.value = 'Impossible de joindre le serveur. Vérifiez votre connexion.'
+    } else if (err.response.status === 422) {
+      errorMessage.value =
+        err.response.data.errors?.identifiant?.[0] ?? 'Identifiants incorrects.'
+    } else {
+      errorMessage.value = 'Une erreur est survenue. Réessayez.'
+    }
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
@@ -43,7 +55,9 @@ function submit() {
         </label>
         <label>Mot de passe<input v-model="password" type="password" autocomplete="current-password" required /></label>
         <p v-if="errorMessage" class="error-message" role="alert">{{ errorMessage }}</p>
-        <button class="primary-action" type="submit">Se connecter</button>
+        <button class="primary-action" type="submit" :disabled="loading">
+          {{ loading ? 'Connexion…' : 'Se connecter' }}
+        </button>
       </form>
       <p class="switch-link">Pas encore de compte ? <button type="button" @click="router.push({ name: 'register' })">Créer un compte</button></p>
     </section>
@@ -61,6 +75,7 @@ h1 { margin: 0 0 8px; font-size: 30px; } .intro { margin: 0 0 24px; color: var(-
 form { display: grid; gap: 16px; } label { display: grid; gap: 7px; font-size: 13px; font-weight: 700; }
 input { width: 100%; padding: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); }
 .primary-action { padding: 13px; border: 0; border-radius: var(--radius-sm); background: var(--color-primary); color: white; font-weight: 800; cursor: pointer; }
+.primary-action:disabled { opacity: .6; cursor: not-allowed; }
 .error-message { margin: -4px 0 0; color: var(--color-danger); font-size: 12px; }
 .switch-link { margin: 20px 0 0; color: var(--color-text-muted); font-size: 13px; text-align: center; } .switch-link button { border: 0; background: transparent; color: var(--color-primary); font-weight: 800; cursor: pointer; }
 </style>

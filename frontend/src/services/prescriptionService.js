@@ -1,4 +1,4 @@
-import { createWorker } from 'tesseract.js'
+import api from './api'
 
 const brazzaville = { latitude: -4.2634, longitude: 15.2429 }
 const overpassEndpoint = 'https://overpass-api.de/api/interpreter'
@@ -43,28 +43,91 @@ export async function compressPrescriptionImage(file) {
   return new File([blob], 'ordonnance.jpg', { type: 'image/jpeg' })
 }
 
+function messageErreur(error, defaut) {
+  if (!error.response) return 'Impossible de joindre le serveur. Vérifiez votre connexion.'
+  if (error.response.status === 429) return 'Trop de demandes. Patientez une minute.'
+  return defaut
+}
+
+/**
+ * Envoie la photo (déjà compressée) au serveur, qui la fait lire par Claude
+ * puis reconnaît les médicaments. Nécessite d'être connecté.
+ * POST /api/ordonnances/scan
+ * @returns {Promise<{ordonnance: boolean, reconnus: Array, non_reconnus: string[]}>}
+ */
+export async function scannerOrdonnance(compressedImage) {
+  const formData = new FormData()
+  formData.append('image', compressedImage)
+
+  try {
+    // Claude peut mettre jusqu'à ~1 minute sur une ordonnance difficile
+    const { data } = await api.post('/ordonnances/scan', formData, { timeout: 90000 })
+    return data
+  } catch (error) {
+    const status = error.response?.status
+    if (status === 401) throw new Error('Connectez-vous pour scanner une ordonnance.')
+    if (status === 422) throw new Error('Image refusée : utilisez une photo JPEG ou PNG de moins de 5 Mo.')
+    if (status === 429) throw new Error('Limite de 10 scans par heure atteinte. Réessayez plus tard.')
+    if (status === 503) {
+      // IA non configurée ou en panne : la vue bascule sur la lecture gratuite
+      const unavailable = new Error(error.response.data?.message ?? 'Lecture par IA indisponible.')
+      unavailable.iaIndisponible = true
+      throw unavailable
+    }
+    throw new Error(messageErreur(error, 'La lecture de l’ordonnance a échoué. Réessayez.'))
+  }
+}
+
+/**
+ * Solution gratuite de secours : lit le texte SUR L'APPAREIL avec Tesseract.
+ * Renvoie les lignes brutes, à envoyer ensuite à analyserLignes().
+ * Moins fiable que Claude, surtout sur l'écriture manuscrite.
+ * @returns {Promise<string[]>}
+ */
 export async function readPrescription(compressedImage) {
+  // Import à la demande : Tesseract (lourd) n'est chargé que s'il sert vraiment
+  const { createWorker } = await import('tesseract.js')
   const worker = await createWorker('fra')
   try {
     const { data } = await worker.recognize(compressedImage)
-    const lines = [...new Set(data.text
+    return [...new Set(data.text
       .split(/\r?\n/)
-      .map((line) => line.replace(/\s+/g, ' ').trim())
-      .filter((line) => line.length >= 4 && /[a-zA-ZÀ-ÿ]/.test(line)))].slice(0, 30)
-
-    return lines.map((line, index) => {
-      const dosageMatch = line.match(/\b\d+(?:[.,]\d+)?\s?(?:mg|g|ml|µg|mcg|ui|%)\b/i)
-      const formMatch = line.match(/\b(gélules?|capsules?|comprimés?|sirop|solution|pommade|crème|sachets?)\b/i)
-      return {
-        id: `ocr-${Date.now()}-${index}`,
-        name: dosageMatch ? line.replace(dosageMatch[0], '').trim() : line,
-        dosage: dosageMatch?.[0] ?? '',
-        form: formMatch?.[0] ?? '',
-        quantity: 1,
-      }
-    }).filter((medicine) => medicine.name)
+      .map((line) => line.replace(/\s+/g, ' ').trim().slice(0, 200))
+      .filter((line) => line.length >= 3 && /[a-zA-ZÀ-ÿ]/.test(line)))].slice(0, 40)
   } finally {
     await worker.terminate()
+  }
+}
+
+/**
+ * Envoie les lignes lues au serveur, qui les rapproche des médicaments connus.
+ * POST /api/ordonnances/analyser
+ * @returns {Promise<{reconnus: Array, non_reconnus: string[]}>}
+ */
+export async function analyserLignes(lignes) {
+  try {
+    const { data } = await api.post('/ordonnances/analyser', { lignes })
+    return data
+  } catch (error) {
+    throw new Error(messageErreur(error, 'L’analyse de l’ordonnance a échoué. Réessayez.'))
+  }
+}
+
+/**
+ * Pharmacies qui ont les médicaments de la liste (score 3/3, 2/3...), triées.
+ * POST /api/ordonnances/disponibilites
+ * @param {string[]} slugs  Identifiants des médicaments, ex : ["amoxicilline"]
+ * @param {{lat:number,lng:number}|null} position
+ */
+export async function verifierDisponibilites(slugs, position = null) {
+  try {
+    const { data } = await api.post('/ordonnances/disponibilites', {
+      medicaments: slugs,
+      ...(position ? { lat: position.lat, lng: position.lng } : {}),
+    })
+    return data
+  } catch (error) {
+    throw new Error(messageErreur(error, 'La vérification en pharmacie a échoué. Réessayez.'))
   }
 }
 

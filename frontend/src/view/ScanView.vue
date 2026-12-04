@@ -2,14 +2,22 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  analyserLignes,
   compressPrescriptionImage,
   defaultPrescriptionLocation,
-  findNearbyPharmacies,
   getBrowserLocation,
   readPrescription,
+  scannerOrdonnance,
+  verifierDisponibilites,
 } from '../services/prescriptionService'
+import { useOrdonnanceStore } from '../stores/ordonnanceStore'
+import { formatFcfa } from '../utils/formatFcfa'
 
 const router = useRouter()
+const ordonnance = useOrdonnanceStore()
+const unrecognizedLines = ref([]) // lignes lues mais non reconnues (médecin, date...)
+const totalCount = ref(0)         // nombre de médicaments demandés (le N de "2/N")
+const readMode = ref('ia')        // 'ia' = Claude, 'simple' = Tesseract (secours gratuit)
 const step = ref('capture')
 const cameraInput = ref(null)
 const galleryInput = ref(null)
@@ -62,8 +70,38 @@ async function analyzeImage() {
 
   try {
     const compressedImage = await compressPrescriptionImage(selectedFile.value)
-    medicines.value = await readPrescription(compressedImage)
-    nextMedicineId = medicines.value.length + 1
+    let resultat
+
+    try {
+      // 1er choix : Claude (via Laravel) lit l'ordonnance
+      resultat = await scannerOrdonnance(compressedImage)
+      readMode.value = 'ia'
+    } catch (error) {
+      if (!error.iaIndisponible) throw error
+      // Secours gratuit : Tesseract sur l'appareil, puis rapprochement par le serveur
+      const lignes = await readPrescription(compressedImage)
+      if (!lignes.length) throw new Error('Aucun texte lisible. Reprenez la photo bien à plat et éclairée.')
+      resultat = { ordonnance: true, ...(await analyserLignes(lignes)) }
+      readMode.value = 'simple'
+    }
+
+    if (!resultat.ordonnance) {
+      throw new Error('Cette image ne ressemble pas à une ordonnance. Reprenez la photo bien à plat et éclairée.')
+    }
+
+    medicines.value = resultat.reconnus.map((medicament) => ({
+      id: `scan-${medicament.id}`,
+      medicamentId: medicament.id,
+      name: medicament.name,
+      dosage: medicament.dosageLu || medicament.dosage || '',
+      form: medicament.form || '',
+      quantity: medicament.quantite || 1,
+      posologie: medicament.posologie,
+      duree: medicament.duree,
+      confiance: medicament.confiance,
+      ligne: medicament.ligne,
+    }))
+    unrecognizedLines.value = resultat.non_reconnus
     step.value = 'medicines'
   } catch (error) {
     errorMessage.value = error.message || 'La photo n’a pas pu être analysée. Réessayez.'
@@ -73,18 +111,66 @@ async function analyzeImage() {
   }
 }
 
-function addMedicine() {
+function addMedicine(name = '') {
   medicines.value.push({
     id: `manual-${nextMedicineId++}`,
-    name: '',
+    medicamentId: null, // sera trouvé par le serveur au moment de vérifier
+    name,
     dosage: '',
     form: '',
     quantity: 1,
   })
 }
 
+// Ajoute une ligne non reconnue comme médicament à corriger à la main
+function addFromLine(line) {
+  unrecognizedLines.value = unrecognizedLines.value.filter((item) => item !== line)
+  addMedicine(line)
+}
+
 function removeMedicine(id) {
   medicines.value = medicines.value.filter((medicine) => medicine.id !== id)
+}
+
+/**
+ * Les médicaments ajoutés ou modifiés à la main n'ont pas encore d'identifiant :
+ * on demande au serveur de les reconnaître. Renvoie false si certains sont introuvables.
+ */
+async function resolveManualMedicines() {
+  const manual = medicines.value.filter((medicine) => !medicine.medicamentId)
+  if (!manual.length) return true
+
+  const { reconnus } = await analyserLignes(manual.map((medicine) => medicine.name))
+  const notFound = []
+
+  for (const medicine of manual) {
+    const match = reconnus.find((item) => item.ligne === medicine.name)
+    if (!match) {
+      notFound.push(medicine.name)
+      continue
+    }
+    medicine.medicamentId = match.id
+    medicine.name = match.name
+    medicine.dosage ||= match.dosageLu || match.dosage || ''
+    medicine.confiance = match.confiance
+  }
+
+  if (notFound.length) {
+    errorMessage.value = `Introuvable dans Bikis : ${notFound.join(', ')}. Corrigez le nom ou supprimez la ligne.`
+    return false
+  }
+  return true
+}
+
+// Un même médicament présent deux fois : on additionne les quantités
+function uniqueMedicines() {
+  const byId = new Map()
+  for (const medicine of medicines.value) {
+    const existing = byId.get(medicine.medicamentId)
+    if (existing) existing.quantity += medicine.quantity || 1
+    else byId.set(medicine.medicamentId, { ...medicine, quantity: medicine.quantity || 1 })
+  }
+  return [...byId.values()]
 }
 
 async function searchPharmacies() {
@@ -94,29 +180,49 @@ async function searchPharmacies() {
   step.value = 'pharmacy-loading'
 
   try {
+    if (!(await resolveManualMedicines())) {
+      step.value = 'medicines'
+      return
+    }
     location.value = await getBrowserLocation()
-    pharmacies.value = await findNearbyPharmacies(location.value)
+    // Sans vraie position, on n'envoie rien : des distances fausses induiraient en erreur
+    const position = location.value.isFallback ? null : { lat: location.value.latitude, lng: location.value.longitude }
+    const resultat = await verifierDisponibilites(uniqueMedicines().map((medicine) => medicine.medicamentId), position)
+    pharmacies.value = resultat.pharmacies
+    totalCount.value = resultat.total
     step.value = 'pharmacies'
-  } catch {
-    errorMessage.value = 'La recherche de pharmacies a échoué. Réessayez.'
+  } catch (error) {
+    errorMessage.value = error.message || 'La recherche de pharmacies a échoué. Réessayez.'
     step.value = 'medicines'
   } finally {
     isBusy.value = false
   }
 }
 
-function requestReservation(pharmacy) {
-  if (pharmacy.phone) {
-    window.location.href = `tel:${pharmacy.phone}`
-    return
-  }
-  window.open(pharmacy.mapUrl, '_blank', 'noopener,noreferrer')
+// Total pour cette pharmacie, en tenant compte des quantités saisies
+function pharmacyTotal(pharmacy) {
+  const quantities = new Map(uniqueMedicines().map((medicine) => [medicine.medicamentId, medicine.quantity]))
+  return pharmacy.medicines.reduce((total, item) => total + item.prixUnitaire * (quantities.get(item.id) ?? 1), 0)
+}
+
+// Ouvre la fiche pharmacie (prix unitaires, total, bouton Réserver) avec cette ordonnance
+function openPharmacy(pharmacy) {
+  const list = uniqueMedicines().map((medicine) => ({
+    id: medicine.medicamentId,
+    name: medicine.name,
+    dosage: medicine.dosage,
+    quantity: medicine.quantity,
+  }))
+  ordonnance.medicines.splice(0, ordonnance.medicines.length, ...list)
+  ordonnance.selectedSearchMedicineId = null
+  router.push({ name: 'pharmacie-detail', params: { id: pharmacy.id } })
 }
 
 function restartScan() {
   releasePreview()
   selectedFile.value = null
   medicines.value = []
+  unrecognizedLines.value = []
   pharmacies.value = []
   errorMessage.value = ''
   step.value = 'capture'
@@ -137,14 +243,14 @@ onBeforeUnmount(releasePreview)
     <section v-if="step === 'capture'" class="capture-panel">
       <div class="document-mark" aria-hidden="true"><span>Rx</span><i></i><i></i><i></i></div>
       <h2>Votre ordonnance, en un instant</h2>
-      <p>La photo sera lue sur cet appareil. Vérifiez chaque médicament reconnu avant de continuer.</p>
+      <p>Les médicaments sont lus automatiquement. Vérifiez chacun d’eux avant de continuer.</p>
       <input ref="cameraInput" class="visually-hidden" type="file" accept="image/*" capture="environment" @change="chooseImage" />
       <input ref="galleryInput" class="visually-hidden" type="file" accept="image/*" @change="chooseImage" />
       <button class="primary-button capture-action" type="button" @click="cameraInput?.click()">
         <span aria-hidden="true">⌾</span> Prendre en photo mon ordonnance
       </button>
       <button class="secondary-button" type="button" @click="galleryInput?.click()">Importer depuis la galerie</button>
-      <small class="privacy-note">Votre image reste sur cet appareil pendant cette démonstration.</small>
+      <small class="privacy-note">La photo peut être envoyée de façon sécurisée à une IA (Claude, Anthropic) pour être lue ; Bikis ne la conserve pas. Masquez votre nom si vous le souhaitez.</small>
     </section>
 
     <section v-else-if="step === 'preview'" class="preview-panel">
@@ -158,18 +264,28 @@ onBeforeUnmount(releasePreview)
     <section v-else-if="step === 'analyzing' || step === 'pharmacy-loading'" class="loading-panel" aria-live="polite">
       <div class="loading-orbit" aria-hidden="true"><span></span><span></span><span></span></div>
       <h2>{{ step === 'analyzing' ? 'Lecture de votre ordonnance…' : 'Recherche des pharmacies…' }}</h2>
-      <p>{{ step === 'analyzing' ? 'Lecture du texte sur votre appareil.' : 'Recherche des pharmacies cartographiées autour de vous.' }}</p>
+      <p>{{ step === 'analyzing' ? 'Lecture par IA : cela peut prendre jusqu’à une minute.' : 'Vérification des stocks dans les pharmacies.' }}</p>
     </section>
 
     <section v-else-if="step === 'medicines'" class="medicines-panel">
       <div class="section-heading"><p class="eyebrow">Étape 1 sur 2</p><h2>Médicaments détectés</h2></div>
       <p class="helper-text">Vérifiez que la liste correspond bien à votre ordonnance.</p>
-      <p class="data-notice">Reconnaissance automatique du texte : les médicaments et dosages ne sont pas validés médicalement.</p>
+      <p class="data-notice">Reconnaissance automatique du texte : les médicaments et dosages ne sont pas validés médicalement. En cas de doute, demandez à votre pharmacien.</p>
+      <p v-if="readMode === 'simple'" class="data-notice">Lecture simplifiée utilisée : vérifiez bien la liste, l’écriture manuscrite peut être mal lue.</p>
 
       <div v-if="medicines.length" class="medicine-list">
         <article v-for="medicine in medicines" :key="medicine.id" class="medicine-row">
           <div class="medicine-fields">
-            <label>Nom<input v-model.trim="medicine.name" placeholder="Nom du médicament" /></label>
+            <!-- Reconnu par le serveur : nom en clair, non modifiable (supprimer si faux) -->
+            <div v-if="medicine.ligne" class="recognized-name">
+              <strong>{{ medicine.name }}</strong>
+              <span class="confidence-badge" :class="`confidence-badge--${medicine.confiance}`">{{ medicine.confiance === 'haute' ? 'Reconnu' : 'À vérifier' }}</span>
+              <small>Lu sur l’ordonnance : « {{ medicine.ligne }} »</small>
+              <small v-if="medicine.posologie || medicine.duree" class="posology">
+                {{ [medicine.posologie, medicine.duree].filter(Boolean).join(' · ') }}
+              </small>
+            </div>
+            <label v-else>Nom<input v-model.trim="medicine.name" placeholder="Nom du médicament" @input="medicine.medicamentId = null" /></label>
             <div class="field-pair">
               <label>Dosage<input v-model.trim="medicine.dosage" placeholder="Ex. 500 mg" /></label>
               <label>Forme<input v-model.trim="medicine.form" placeholder="Ex. Gélule" /></label>
@@ -179,26 +295,49 @@ onBeforeUnmount(releasePreview)
           <button class="remove-button" type="button" :aria-label="`Supprimer ${medicine.name || 'ce médicament'}`" @click="removeMedicine(medicine.id)">×</button>
         </article>
       </div>
-      <p v-else class="empty-list">Ajoutez les médicaments inscrits sur votre ordonnance.</p>
+      <p v-else class="empty-list">Aucun médicament reconnu. Ajoutez ceux inscrits sur votre ordonnance.</p>
 
-      <button class="add-button" type="button" @click="addMedicine"><span aria-hidden="true">+</span> Ajouter un médicament</button>
+      <details v-if="unrecognizedLines.length" class="unrecognized">
+        <summary>Lignes non reconnues ({{ unrecognizedLines.length }})</summary>
+        <p>Nom du médecin, date… Si un médicament s’y trouve, ajoutez-le et corrigez son nom.</p>
+        <ul>
+          <li v-for="line in unrecognizedLines" :key="line">
+            <span>{{ line }}</span>
+            <button type="button" @click="addFromLine(line)">+ Ajouter</button>
+          </li>
+        </ul>
+      </details>
+
+      <button class="add-button" type="button" @click="addMedicine()"><span aria-hidden="true">+</span> Ajouter un médicament</button>
       <button class="primary-button sticky-action" type="button" :disabled="!medicines.length || medicines.some((medicine) => !medicine.name)" @click="searchPharmacies">Vérifier en pharmacie</button>
     </section>
 
     <section v-else-if="step === 'pharmacies'" class="pharmacies-panel">
       <div class="section-heading"><p class="eyebrow">Étape 2 sur 2</p><h2>Pharmacies disponibles</h2></div>
-      <p class="helper-text">{{ location.isFallback ? 'Résultats autour de Brazzaville.' : 'Résultats autour de votre position.' }}</p>
-      <p class="data-notice">Adresses issues d’OpenStreetMap. Les stocks, prix et réservations ne sont pas consultables sans confirmation de la pharmacie.</p>
-      <p v-if="!pharmacies.length" class="empty-list">Aucune pharmacie cartographiée trouvée dans un rayon de 10 km.</p>
+      <p class="helper-text">
+        {{ location.isFallback ? 'Position indisponible : pharmacies classées par disponibilité.' : 'Celles qui ont tout votre traitement d’abord, puis les plus proches.' }}
+      </p>
+      <p v-if="!pharmacies.length" class="empty-list">Aucune pharmacie n’a ces médicaments en stock pour le moment.</p>
       <div class="pharmacy-list">
         <article v-for="pharmacy in pharmacies" :key="pharmacy.id" class="pharmacy-card">
           <div class="pharmacy-card__top">
-            <div><h3>{{ pharmacy.name }}</h3><p>{{ pharmacy.distance.toFixed(1) }} km</p></div>
-            <span class="availability-badge availability-badge--unknown">Stock à confirmer</span>
+            <div>
+              <h3>{{ pharmacy.name }}</h3>
+              <p>
+                {{ pharmacy.distanceKm != null ? `${pharmacy.distanceKm.toFixed(1)} km` : (pharmacy.quartier || 'Brazzaville') }}
+                · {{ pharmacy.status === 'ouverte' ? 'Ouverte' : 'Fermée' }}<template v-if="pharmacy.deGarde"> · de garde</template>
+              </p>
+            </div>
+            <span class="availability-badge" :class="pharmacy.disponibles === totalCount ? 'availability-badge--complete' : 'availability-badge--partial'">
+              {{ pharmacy.disponibles }}/{{ totalCount }}
+            </span>
           </div>
           <div class="pharmacy-card__bottom">
-            <p>{{ pharmacy.address || 'Adresse non renseignée' }}<strong>Prix à confirmer</strong></p>
-            <button class="primary-button reserve-button" type="button" @click="requestReservation(pharmacy)">{{ pharmacy.phone ? 'Appeler' : 'Voir la carte' }}</button>
+            <p>
+              {{ pharmacy.disponibles === totalCount ? 'Tout votre traitement' : `${pharmacy.disponibles} médicament${pharmacy.disponibles > 1 ? 's' : ''} sur ${totalCount}` }}
+              <strong>{{ formatFcfa(pharmacyTotal(pharmacy)) }}</strong>
+            </p>
+            <button class="primary-button reserve-button" type="button" @click="openPharmacy(pharmacy)">Voir le détail</button>
           </div>
         </article>
       </div>
@@ -265,6 +404,20 @@ h1, h2, h3, p { margin-top: 0; }
 .availability-badge--complete { background: #e0f2e4; color: #287044; }
 .availability-badge--partial { background: #fff0d9; color: #945a09; }
 .availability-badge--unknown { background: #edf0ec; color: #526258; }
+.recognized-name { display: grid; gap: 4px; }
+.recognized-name strong { color: #1f5c4c; font-size: 15px; }
+.recognized-name small { color: #7a877f; font-size: 11px; overflow-wrap: anywhere; }
+.recognized-name .posology { color: #1f5c4c; font-weight: 700; }
+.confidence-badge { justify-self: start; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; }
+.confidence-badge--haute { background: #e0f2e4; color: #287044; }
+.confidence-badge--moyenne, .confidence-badge--faible { background: #fff0d9; color: #945a09; }
+.unrecognized { margin: 12px 0; padding: 10px 12px; border: 1px solid #e0e8df; border-radius: 10px; background: #fff; font-size: 12px; }
+.unrecognized summary { color: #1f5c4c; font-weight: 800; cursor: pointer; }
+.unrecognized p { margin: 8px 0; color: #68766d; }
+.unrecognized ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.unrecognized li { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #44544b; }
+.unrecognized li span { overflow-wrap: anywhere; }
+.unrecognized li button { flex: 0 0 auto; min-height: 32px; padding: 0 10px; border: 1px solid #1f5c4c; border-radius: 8px; background: transparent; color: #1f5c4c; font: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
 .data-notice { margin: 8px 0 16px; padding: 10px 12px; border-left: 3px solid #d49a36; background: #fff7e8; color: #755518; font-size: 12px; line-height: 1.45; }
 .pharmacy-card__bottom { margin-top: 15px; padding-top: 13px; border-top: 1px solid #edf0ec; }
 .pharmacy-card__bottom strong { display: block; margin-top: 4px; color: #1c2923; font-size: 15px; }

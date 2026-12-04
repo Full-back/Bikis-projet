@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ordonnanceMock, pharmaciesMock } from '../mocks/pharmacyDetailMock'
 import { formatFcfa } from '../utils/formatFcfa'
+import { getPharmacie } from '../services/pharmacieService'
 
 export const useOrdonnanceStore = defineStore('ordonnance', () => {
   const medicines = ref(ordonnanceMock.map((medicine) => ({ ...medicine })))
@@ -36,7 +37,23 @@ export const useOrdonnanceStore = defineStore('ordonnance', () => {
     return 'availability-summary--partial'
   })
 
+  /**
+   * Charge une pharmacie depuis l'API et la met dans la liste
+   * (remplace la version fictive si elle existe déjà).
+   * Renvoie la pharmacie, ou null si elle est introuvable.
+   */
+  async function chargerPharmacie(slug, position = null) {
+    const pharmacie = await getPharmacie(slug, position)
+    if (!pharmacie) return null
+
+    const index = pharmacies.value.findIndex((item) => item.id === pharmacie.id)
+    if (index === -1) pharmacies.value.push(pharmacie)
+    else pharmacies.value[index] = pharmacie
+    return pharmacie
+  }
+
   return {
+    chargerPharmacie,
     medicines,
     pharmacies,
     selectedPharmacyId,

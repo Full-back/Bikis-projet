@@ -2,6 +2,38 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\MedicamentController;
+use App\Http\Controllers\PharmacieController;
+use App\Http\Controllers\OrdonnanceController;
+
+Route::get('/ping',fn ()=>'Bikis API OK');
+Route ::post('/register', [AuthController::class, 'register']);
+Route::post('/login', [AuthController::class, 'login']);
+
+// Recherche publique de médicaments (limitée à 60 requêtes / minute)
+Route::get('/medicaments/recherche', [MedicamentController::class, 'recherche'])->middleware('throttle:60,1');
+
+// Fiche publique d'une pharmacie (slug = identifiant texte, ex : "jagger")
+Route::get('/pharmacies/{slug}', [PharmacieController::class, 'show'])
+    ->where('slug', '[a-z0-9-]+')
+    ->middleware('throttle:60,1');
+
+// Scan d'ordonnance : rapprochement des lignes lues + disponibilité en pharmacie
+Route::middleware('throttle:30,1')->prefix('ordonnances')->group(function () {
+    Route::post('/analyser', [OrdonnanceController::class, 'analyser']);
+    Route::post('/disponibilites', [OrdonnanceController::class, 'disponibilites']);
+});
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/me', [AuthController::class, 'me']);
+    Route::put('/me', [AuthController::class, 'updateProfile']);
+    Route::post('/logout', [AuthController::class, 'logout']);
+
+    // Lecture d'ordonnance par Claude : payant, donc réservé aux comptes
+    // connectés et limité à 10 scans par heure et par utilisateur
+    Route::post('/ordonnances/scan', [OrdonnanceController::class, 'scan'])->middleware('throttle:10,60');
+});
 
 Route::get('/user', function (Request $request) {
     return $request->user();
