@@ -8,10 +8,12 @@ use App\Http\Controllers\PharmacieController;
 use App\Http\Controllers\OrdonnanceController;
 use App\Http\Controllers\OrdonnanceHistoriqueController;
 use App\Http\Controllers\ReservationController;
+use App\Http\Controllers\Pro;
 
 Route::get('/ping',fn ()=>'Bikis API OK');
-Route ::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login']);
+// Limite les essais de mot de passe (10 / minute)
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
 // Recherche publique de médicaments (limitée à 60 requêtes / minute)
 Route::get('/medicaments/recherche', [MedicamentController::class, 'recherche'])->middleware('throttle:60,1');
@@ -57,6 +59,27 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/reservations/{id}/annuler', [ReservationController::class, 'annuler'])->whereNumber('id');
     // Développement uniquement (renvoie 404 en production) : simule la réponse de la pharmacie
     Route::post('/reservations/{id}/simuler', [ReservationController::class, 'simuler'])->whereNumber('id');
+
+    // ---------------- Espace pharmacie (comptes pharmaciens uniquement) ----------------
+    Route::middleware(['pharmacien', 'throttle:120,1'])->prefix('pro')->group(function () {
+        Route::get('/tableau-de-bord', [Pro\OfficineController::class, 'tableauDeBord']);
+        Route::get('/officine', [Pro\OfficineController::class, 'show']);
+        Route::put('/officine', [Pro\OfficineController::class, 'update']);
+
+        Route::get('/catalogue', [Pro\StockController::class, 'catalogue']);
+        Route::get('/stocks', [Pro\StockController::class, 'index']);
+        Route::post('/stocks', [Pro\StockController::class, 'store']);
+        Route::patch('/stocks/{id}', [Pro\StockController::class, 'update'])->whereNumber('id');
+        Route::delete('/stocks/{id}', [Pro\StockController::class, 'destroy'])->whereNumber('id');
+
+        Route::get('/reservations', [Pro\ReservationController::class, 'index']);
+        Route::get('/reservations/code/{code}', [Pro\ReservationController::class, 'parCode'])->where('code', '[A-Za-z0-9]{4,12}');
+        Route::get('/reservations/{id}', [Pro\ReservationController::class, 'show'])->whereNumber('id');
+        Route::post('/reservations/{id}/accepter', [Pro\ReservationController::class, 'accepter'])->whereNumber('id');
+        Route::post('/reservations/{id}/refuser', [Pro\ReservationController::class, 'refuser'])->whereNumber('id');
+        Route::post('/reservations/{id}/prete', [Pro\ReservationController::class, 'prete'])->whereNumber('id');
+        Route::post('/reservations/{id}/recuperee', [Pro\ReservationController::class, 'recuperee'])->whereNumber('id');
+    });
 });
 
 Route::get('/user', function (Request $request) {

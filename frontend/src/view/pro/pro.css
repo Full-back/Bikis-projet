@@ -1,0 +1,38 @@
+/* Styles communs de l'espace pharmacie (importé par ProLayout.vue) */
+.pro-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.pro-head h1 { margin: 0; color: var(--color-text); font-size: 24px; line-height: 1.2; }
+.pro-head p { margin: 4px 0 0; color: var(--color-text-muted); font-size: 14px; }
+
+.pro-card { padding: 16px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); }
+.pro-card h2 { margin: 0 0 10px; color: var(--color-text); font-size: 16px; }
+
+.pro-btn { display: inline-grid; min-height: 44px; place-items: center; padding: 0 16px; border: 0; border-radius: 10px; background: var(--color-primary); color: #fff; font: inherit; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; }
+.pro-btn:disabled { opacity: .55; cursor: not-allowed; }
+.pro-btn--ghost { border: 1px solid var(--color-primary); background: transparent; color: var(--color-primary); }
+.pro-btn--danger { background: var(--color-danger); }
+.pro-btn--small { min-height: 36px; padding: 0 12px; font-size: 13px; }
+
+.pro-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pro-chips button { min-height: 38px; padding: 0 14px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); color: var(--color-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.pro-chips button.active { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+
+.pro-tag { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.tone-warning { background: color-mix(in srgb, var(--color-accent) 25%, transparent); color: var(--color-text); }
+.tone-info { background: var(--color-primary-light); color: var(--color-primary); }
+.tone-success { background: var(--color-primary); color: #fff; }
+.tone-danger { background: color-mix(in srgb, var(--color-danger) 18%, transparent); color: var(--color-danger); }
+.tone-muted { background: color-mix(in srgb, var(--color-text-muted) 15%, transparent); color: var(--color-text-muted); }
+
+.pro-input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg); color: var(--color-text); font: inherit; font-size: 15px; }
+.pro-label { display: grid; gap: 6px; color: var(--color-text); font-size: 13px; font-weight: 800; }
+
+.pro-empty { padding: 24px; color: var(--color-text-muted); font-size: 14px; text-align: center; }
+.pro-error { margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger); font-size: 14px; font-weight: 700; }
+.pro-success { margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: var(--color-primary-light); color: var(--color-primary); font-size: 14px; font-weight: 700; }
+.pro-skeleton { min-height: 90px; opacity: .5; }
+
+/* Fenêtre modale */
+.pro-modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 45%); }
+.pro-modal__box { display: grid; gap: 14px; width: min(100%, 460px); max-height: 90svh; overflow: auto; padding: 20px; border-radius: 16px; background: var(--color-surface); color: var(--color-text); }
+.pro-modal__box h2 { margin: 0; font-size: 18px; }
+.pro-modal__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

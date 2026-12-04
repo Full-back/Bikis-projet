@@ -16,6 +16,19 @@ class Stock extends Model
         'quantite' => 'integer',
     ];
 
+    /** En dessous (ou égal) de ce nombre de boîtes : "stock limité" */
+    public const SEUIL_LIMITE = 5;
+
+    /** Statut déduit de la quantité : la pharmacie saisit un nombre, jamais un statut incohérent */
+    public static function statutPour(int $quantite): string
+    {
+        return match (true) {
+            $quantite <= 0                  => 'rupture',
+            $quantite <= self::SEUIL_LIMITE => 'limite',
+            default                         => 'ok',
+        };
+    }
+
     public function pharmacie(): BelongsTo
     {
         return $this->belongsTo(Pharmacie::class);

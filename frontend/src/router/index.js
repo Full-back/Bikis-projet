@@ -30,13 +30,33 @@ const router = createRouter({
     { path: '/messages', name: 'messages', component: () => import('../view/MessagesView.vue'), meta: { requiresAuth: true } },
     // Rappels stockés sur le téléphone : pas besoin de compte
     { path: '/reminder', alias: '/rappels', name: 'reminder', component: () => import('../view/ReminderView.vue') },
+    // ---------------- Espace pharmacie ----------------
+    {
+      path: '/pro',
+      component: () => import('../view/pro/ProLayout.vue'),
+      meta: { requiresAuth: true, requiresPharmacien: true },
+      children: [
+        { path: '', name: 'pro-dashboard', component: () => import('../view/pro/ProDashboardView.vue') },
+        { path: 'reservations', name: 'pro-reservations', component: () => import('../view/pro/ProReservationsView.vue') },
+        { path: 'reservations/:id', name: 'pro-reservation-detail', component: () => import('../view/pro/ProReservationDetailView.vue') },
+        { path: 'stocks', name: 'pro-stocks', component: () => import('../view/pro/ProStocksView.vue') },
+        { path: 'officine', name: 'pro-officine', component: () => import('../view/pro/ProOfficineView.vue') },
+      ],
+    },
+
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../view/NotFoundView.vue') },
   ],
 })
 
-router.beforeEach((to) => {
-  if (to.meta.requiresAuth && !useAuthStore().isAuthenticated) {
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+  if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.requiresPharmacien) {
+    if (!auth.user) await auth.fetchMe() // après un rechargement, le compte n'est pas encore chargé
+    if (!auth.isAuthenticated) return { name: 'login', query: { redirect: to.fullPath } }
+    if (!auth.isPharmacien) return { name: 'home' } // un client n'a rien à faire ici
   }
 })
 

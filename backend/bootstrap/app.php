@@ -12,7 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Routes /api/pro/* : comptes pharmaciens uniquement
+        $middleware->alias(['pharmacien' => \App\Http\Middleware\EstPharmacien::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

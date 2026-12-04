@@ -1,9 +1,10 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const loginIdentifier = ref('')
 const password = ref('')
@@ -16,10 +17,15 @@ async function submit() {
 
   try {
     await auth.login(loginIdentifier.value.trim(), password.value)
-    router.push({ name: 'home' })
+    // Retour à la page demandée (chemin interne uniquement : pas de redirection vers un autre site)
+    const redirect = typeof route.query.redirect === 'string' && /^\/(?!\/)/.test(route.query.redirect) ? route.query.redirect : null
+    if (redirect) router.push(redirect)
+    else router.push({ name: auth.isPharmacien ? 'pro-dashboard' : 'home' })
   } catch (err) {
     if (!err.response) {
       errorMessage.value = 'Impossible de joindre le serveur. Vérifiez votre connexion.'
+    } else if (err.response.status === 429) {
+      errorMessage.value = 'Trop de tentatives. Patientez une minute avant de réessayer.'
     } else if (err.response.status === 422) {
       errorMessage.value =
         err.response.data.errors?.identifiant?.[0] ?? 'Identifiants incorrects.'

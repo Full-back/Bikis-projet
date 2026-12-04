@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -49,5 +50,18 @@ class User extends Authenticatable
             'password' => 'hashed',
             'date_naissance' => 'date',
         ];
+    }
+
+    // "role" et "pharmacie_id" ne sont PAS dans $fillable : impossible de devenir
+    // pharmacien en s'inscrivant ou en modifiant son profil.
+
+    public function pharmacie(): BelongsTo
+    {
+        return $this->belongsTo(Pharmacie::class);
+    }
+
+    public function estPharmacien(): bool
+    {
+        return $this->role === 'pharmacien' && $this->pharmacie_id !== null;
     }
 }

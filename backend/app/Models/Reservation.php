@@ -38,6 +38,11 @@ class Reservation extends Model
         return $this->belongsTo(Pharmacie::class);
     }
 
+    public function ordonnance(): BelongsTo
+    {
+        return $this->belongsTo(Ordonnance::class);
+    }
+
     public function lignes(): HasMany
     {
         return $this->hasMany(ReservationLigne::class);

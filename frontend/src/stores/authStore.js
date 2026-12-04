@@ -11,6 +11,8 @@ export const useAuthStore = defineStore('auth', {
 
   getters: {
     isAuthenticated: (state) => !!state.token,
+    // Compte rattaché à une pharmacie (accès à l'espace /pro)
+    isPharmacien: (state) => state.user?.role === 'pharmacien' && !!state.user?.pharmacie_id,
   },
 
   actions: {
