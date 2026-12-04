@@ -56,6 +56,33 @@ class AuthController extends Controller
         ]);
     }
 
+    /**
+     * POST /api/pro/login — connexion de l'espace pharmacie.
+     * N'accepte que les comptes pharmaciens : un compte client ne reçoit pas de jeton.
+     */
+    public function loginPro(Request $request)
+    {
+        $request->validate([
+            'email'    => 'required|email',
+            'password' => 'required|string',
+        ]);
+
+        $user = User::where('email', strtolower(trim($request->email)))->first();
+
+        // Même message si l'email n'existe pas, si le mot de passe est faux
+        // ou si ce n'est pas un pharmacien : on ne révèle pas quels comptes existent.
+        if (! $user || ! Hash::check($request->password, $user->password) || ! $user->estPharmacien()) {
+            throw ValidationException::withMessages([
+                'email' => ['Identifiants incorrects ou compte non rattaché à une pharmacie.'],
+            ]);
+        }
+
+        return response()->json([
+            'user'  => $user,
+            'token' => $user->createToken('bikis-pro')->plainTextToken,
+        ]);
+    }
+
     public function me(Request $request)
     {
         return $request->user();

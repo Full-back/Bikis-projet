@@ -86,7 +86,6 @@ async function saveProfile() {
       <p v-if="profileMessage" class="profile-message" role="status">{{ profileMessage }}</p>
       <section class="surface settings">
         <button class="setting-link" type="button" @click="router.push({ name: 'profile-ordonnances' })"><span><strong>Mes ordonnances</strong><small>Historique de vos ordonnances</small></span><span v-if="ongoingPrescriptionCount" class="setting-pill">{{ ongoingPrescriptionCount }} en cours</span><b>›</b></button>
-        <button v-if="auth.isPharmacien" class="setting-link" type="button" @click="router.push({ name: 'pro-dashboard' })"><span><strong>Espace pharmacie</strong><small>Demandes, stocks et informations de l’officine</small></span><b>›</b></button>
         <button class="setting-link" type="button" @click="router.push({ name: 'reminder' })"><span><strong>Rappels de prise</strong><small>Vos traitements et heures de prise</small></span><b>›</b></button>
         <button class="setting-link" type="button" @click="router.push({ name: 'reservations' })"><span><strong>Mes réservations</strong><small>Suivez vos demandes en pharmacie</small></span><span v-if="reservations.readyCount" class="setting-pill">{{ reservations.readyCount }} prête{{ reservations.readyCount === 1 ? '' : 's' }}</span><b>›</b></button>
         <button type="button" @click="isEditingProfile = !isEditingProfile">Mes informations <b>›</b></button>

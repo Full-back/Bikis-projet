@@ -14,6 +14,8 @@ Route::get('/ping',fn ()=>'Bikis API OK');
 // Limite les essais de mot de passe (10 / minute)
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+// Connexion séparée de l'espace pharmacie (pharmaciens uniquement)
+Route::post('/pro/login', [AuthController::class, 'loginPro'])->middleware('throttle:10,1');
 
 // Recherche publique de médicaments (limitée à 60 requêtes / minute)
 Route::get('/medicaments/recherche', [MedicamentController::class, 'recherche'])->middleware('throttle:60,1');

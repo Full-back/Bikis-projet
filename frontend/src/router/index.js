@@ -31,10 +31,12 @@ const router = createRouter({
     // Rappels stockés sur le téléphone : pas besoin de compte
     { path: '/reminder', alias: '/rappels', name: 'reminder', component: () => import('../view/ReminderView.vue') },
     // ---------------- Espace pharmacie ----------------
+    // Connexion séparée de celle des clients (hors de la mise en page /pro)
+    { path: '/pro/connexion', name: 'pro-login', component: () => import('../view/pro/ProLoginView.vue') },
     {
       path: '/pro',
       component: () => import('../view/pro/ProLayout.vue'),
-      meta: { requiresAuth: true, requiresPharmacien: true },
+      meta: { requiresPharmacien: true },
       children: [
         { path: '', name: 'pro-dashboard', component: () => import('../view/pro/ProDashboardView.vue') },
         { path: 'reservations', name: 'pro-reservations', component: () => import('../view/pro/ProReservationsView.vue') },
@@ -53,10 +55,10 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
-  if (to.meta.requiresPharmacien) {
-    if (!auth.user) await auth.fetchMe() // après un rechargement, le compte n'est pas encore chargé
-    if (!auth.isAuthenticated) return { name: 'login', query: { redirect: to.fullPath } }
-    if (!auth.isPharmacien) return { name: 'home' } // un client n'a rien à faire ici
+  // Espace pharmacie : sa propre page de connexion, jamais celle des clients
+  if (to.matched.some((r) => r.meta.requiresPharmacien)) {
+    if (auth.isAuthenticated && !auth.user) await auth.fetchMe() // après un rechargement
+    if (!auth.isPharmacien) return { name: 'pro-login', query: { redirect: to.fullPath } }
   }
 })
 

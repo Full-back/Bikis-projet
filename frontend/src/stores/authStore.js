@@ -33,6 +33,12 @@ export const useAuthStore = defineStore('auth', {
       this._setSession(data)
     },
 
+    // Connexion de l'espace pharmacie (refusée par le serveur pour un compte client)
+    async loginPro(email, password) {
+      const { data } = await api.post('/pro/login', { email, password })
+      this._setSession(data)
+    },
+
     async fetchMe() {
       if (!this.token) return
       try {

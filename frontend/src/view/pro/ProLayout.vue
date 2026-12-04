@@ -35,7 +35,7 @@ async function rafraichirCompteur() {
 
 async function deconnexion() {
   await auth.logout()
-  router.push({ name: 'login' })
+  router.push({ name: 'pro-login' })
 }
 
 // Les pages enfants peuvent demander une mise à jour du badge / de l'officine

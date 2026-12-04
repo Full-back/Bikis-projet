@@ -20,7 +20,7 @@ async function submit() {
     // Retour à la page demandée (chemin interne uniquement : pas de redirection vers un autre site)
     const redirect = typeof route.query.redirect === 'string' && /^\/(?!\/)/.test(route.query.redirect) ? route.query.redirect : null
     if (redirect) router.push(redirect)
-    else router.push({ name: auth.isPharmacien ? 'pro-dashboard' : 'home' })
+    else router.push({ name: 'home' })
   } catch (err) {
     if (!err.response) {
       errorMessage.value = 'Impossible de joindre le serveur. Vérifiez votre connexion.'
