@@ -46,7 +46,8 @@ class PharmacieController extends Controller
         return response()->json($this->versApi($pharmacie) + [
             'adresse'   => $pharmacie->adresse,
             'repere'    => $pharmacie->repere,
-            'horaires'  => $pharmacie->heure_ouverture ? substr($pharmacie->heure_ouverture, 0, 5) . ' – ' . substr($pharmacie->heure_fermeture, 0, 5) : null,
+            // Ex : "Lundi 08:00–20:00 · ... · Dimanche fermé"
+            'horaires'  => collect($pharmacie->horairesApi())->map(fn ($j) => $j['nom'] . ' ' . ($j['ouverture'] ? "{$j['ouverture']}–{$j['fermeture']}" : 'fermé'))->implode(' · '),
             'position'  => $pharmacie->latitude ? [$pharmacie->latitude, $pharmacie->longitude] : null,
             'comptes'   => $pharmacie->comptes()->get(['id', 'name', 'email', 'actif', 'derniere_connexion'])->map(fn ($u) => [
                 'id' => $u->id, 'nom' => $u->name, 'email' => $u->email, 'actif' => $u->actif,

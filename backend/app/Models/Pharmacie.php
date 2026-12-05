@@ -11,7 +11,7 @@ class Pharmacie extends Model
 
     protected $fillable = [
         'slug', 'nom', 'telephone', 'adresse', 'quartier', 'repere',
-        'latitude', 'longitude', 'heure_ouverture', 'heure_fermeture',
+        'latitude', 'longitude', 'heure_ouverture', 'heure_fermeture', 'horaires',
         'est_de_garde', 'actif',
     ];
     // "statut", "motif_suspension", "validee_le" : modifiés seulement par l'administrateur (changerStatut)
@@ -22,6 +22,7 @@ class Pharmacie extends Model
         'est_de_garde' => 'boolean',
         'actif' => 'boolean',
         'validee_le' => 'datetime',
+        'horaires' => 'array',
     ];
 
     public const STATUTS = ['en_attente' => 'En attente de validation', 'active' => 'Active', 'suspendue' => 'Suspendue'];
@@ -61,26 +62,70 @@ class Pharmacie extends Model
         }
     }
 
+    public const JOURS = [1 => 'Lundi', 2 => 'Mardi', 3 => 'Mercredi', 4 => 'Jeudi', 5 => 'Vendredi', 6 => 'Samedi', 7 => 'Dimanche'];
+
+    /**
+     * Horaires des 7 jours : [1 => ['ouverture' => '08:00', 'fermeture' => '20:00'], ..., 7 => null (fermé)].
+     * Sans horaires par jour, l'ancien horaire unique s'applique à tous les jours.
+     */
+    public function horairesSemaine(): array
+    {
+        $horaires = $this->horaires;
+        $unique = $this->heure_ouverture && $this->heure_fermeture
+            ? ['ouverture' => substr($this->heure_ouverture, 0, 5), 'fermeture' => substr($this->heure_fermeture, 0, 5)]
+            : null;
+
+        $semaine = [];
+        foreach (self::JOURS as $jour => $nom) {
+            $semaine[$jour] = is_array($horaires) ? ($horaires[$jour] ?? $horaires[(string) $jour] ?? null) : $unique;
+        }
+
+        return $semaine;
+    }
+
+    /** Horaire d'aujourd'hui (ou null si fermée ce jour-là) */
+    public function horaireDuJour(): ?array
+    {
+        return $this->horairesSemaine()[now()->dayOfWeekIso];
+    }
+
     /**
      * Ouverte maintenant ? (de garde = toujours ouverte)
-     * Gère aussi les horaires qui passent minuit (ex : 20h -> 08h).
+     * Gère les horaires qui passent minuit : ouverte samedi 20:00 -> 02:00 = encore ouverte dimanche à 01:00.
      */
     public function estOuverte(): bool
     {
         if ($this->est_de_garde) {
             return true;
         }
-        if (! $this->heure_ouverture || ! $this->heure_fermeture) {
-            return false;
+
+        $semaine = $this->horairesSemaine();
+        $maintenant = now()->format('H:i');
+        $aujourdhui = $semaine[now()->dayOfWeekIso];
+        $hier = $semaine[now()->subDay()->dayOfWeekIso];
+
+        if ($aujourdhui) {
+            ['ouverture' => $o, 'fermeture' => $f] = $aujourdhui;
+            if ($o <= $f ? ($maintenant >= $o && $maintenant < $f) : $maintenant >= $o) {
+                return true;
+            }
         }
 
-        $maintenant = now()->format('H:i:s');
-        $ouverture = $this->heure_ouverture;
-        $fermeture = $this->heure_fermeture;
+        // Fin de la nuit commencée la veille
+        return $hier && $hier['ouverture'] > $hier['fermeture'] && $maintenant < $hier['fermeture'];
+    }
 
-        return $ouverture <= $fermeture
-            ? $maintenant >= $ouverture && $maintenant < $fermeture
-            : $maintenant >= $ouverture || $maintenant < $fermeture;
+    /** Horaires lisibles pour l'API : [{jour: 1, nom: "Lundi", ouverture: "08:00", fermeture: "20:00"}, ...] */
+    public function horairesApi(): array
+    {
+        $semaine = $this->horairesSemaine();
+
+        return collect(self::JOURS)->map(fn ($nom, $jour) => [
+            'jour'      => $jour,
+            'nom'       => $nom,
+            'ouverture' => $semaine[$jour]['ouverture'] ?? null,
+            'fermeture' => $semaine[$jour]['fermeture'] ?? null,
+        ])->values()->all();
     }
 
     /**

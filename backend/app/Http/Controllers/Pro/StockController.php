@@ -7,6 +7,7 @@ use App\Models\Activite;
 use App\Models\Medicament;
 use App\Models\Stock;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -114,6 +115,38 @@ class StockController extends Controller
         $stock->save();
 
         return response()->json($this->versApi($stock->load('medicament')));
+    }
+
+    /**
+     * PATCH /api/pro/stocks  { stocks: [{ id: 12, quantite: 30, prix_unitaire?: 1500 }, ...] }
+     * Mise à jour rapide de plusieurs lignes en une fois (tout ou rien).
+     */
+    public function majGroupee(Request $request)
+    {
+        $data = $request->validate([
+            'stocks'                 => 'required|array|min:1|max:500',
+            'stocks.*.id'            => 'required|integer|distinct',
+            'stocks.*.quantite'      => 'sometimes|integer|min:0|max:100000',
+            'stocks.*.prix_unitaire' => 'sometimes|integer|min:1|max:10000000',
+        ]);
+
+        $pharmacieId = $request->user()->pharmacie_id;
+        $lignes = collect($data['stocks'])->keyBy('id');
+        // Uniquement les stocks de CETTE pharmacie : un id d'une autre pharmacie est refusé
+        $stocks = Stock::where('pharmacie_id', $pharmacieId)->whereIn('id', $lignes->keys())->with('medicament')->get();
+        if ($stocks->count() !== $lignes->count()) {
+            throw ValidationException::withMessages(['stocks' => 'Certaines lignes n’appartiennent pas à votre catalogue. Actualisez la page.']);
+        }
+
+        DB::transaction(function () use ($stocks, $lignes) {
+            foreach ($stocks as $stock) {
+                $stock->fill(collect($lignes[$stock->id])->only(['quantite', 'prix_unitaire'])->all());
+                $stock->statut = Stock::statutPour($stock->quantite);
+                $stock->save();
+            }
+        });
+
+        return response()->json($stocks->map(fn (Stock $s) => $this->versApi($s))->values());
     }
 
     /** DELETE /api/pro/stocks/{id} — retire le médicament du catalogue */

@@ -27,7 +27,7 @@ class Parametre extends Model
             'label' => 'Délai de retrait (heures)', 'aide' => 'Temps laissé au client pour récupérer une commande prête.',
         ],
         'seuil_stock_limite' => [
-            'type' => 'int', 'defaut' => 5, 'regles' => 'integer|min:1|max:100', 'public' => false,
+            'type' => 'int', 'defaut' => 5, 'regles' => 'integer|min:1|max:100', 'public' => true,
             'label' => 'Seuil « stock bas » (boîtes)', 'aide' => 'En dessous ou égal à ce nombre, le stock est affiché « limité ».',
         ],
         'inscriptions_pharmacies' => [

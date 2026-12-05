@@ -37,8 +37,8 @@ class PharmacieController extends Controller
                 'name'        => $p->nom,
                 'status'      => $p->estOuverte() ? 'ouverte' : 'fermée',
                 'deGarde'     => $p->est_de_garde,
-                'openingTime' => $this->formatHeure($p->heure_ouverture),
-                'closingTime' => $this->formatHeure($p->heure_fermeture),
+                'openingTime' => $this->formatHeure($p->horaireDuJour()['ouverture'] ?? null),
+                'closingTime' => $this->formatHeure($p->horaireDuJour()['fermeture'] ?? null),
                 'distanceKm'  => $p->distanceKm($lat, $lng),
                 'telephone'   => $p->telephone,
                 'address'     => $p->adresse,
@@ -88,8 +88,9 @@ class PharmacieController extends Controller
             'name'        => $pharmacie->nom,
             'status'      => $pharmacie->estOuverte() ? 'ouverte' : 'fermée',
             'deGarde'     => $pharmacie->est_de_garde,
-            'openingTime' => $this->formatHeure($pharmacie->heure_ouverture),
-            'closingTime' => $this->formatHeure($pharmacie->heure_fermeture),
+            'openingTime' => $this->formatHeure($pharmacie->horaireDuJour()['ouverture'] ?? null),
+            'closingTime' => $this->formatHeure($pharmacie->horaireDuJour()['fermeture'] ?? null),
+            'horaires'    => $pharmacie->horairesApi(),
             'distanceKm'  => $pharmacie->distanceKm($lat, $lng),
             'telephone'   => $pharmacie->telephone,
             'address'     => $pharmacie->adresse,
@@ -107,7 +108,7 @@ class PharmacieController extends Controller
         ]);
     }
 
-    /** "08:00:00" -> "08h" ; "08:30:00" -> "08h30" */
+    /** "08:00" -> "08h" ; "08:30" -> "08h30" */
     private function formatHeure(?string $heure): ?string
     {
         if (! $heure) {

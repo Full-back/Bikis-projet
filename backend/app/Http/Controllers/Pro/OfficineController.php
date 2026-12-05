@@ -31,10 +31,24 @@ class OfficineController extends Controller
             'repere'          => 'nullable|string|max:200',
             'latitude'        => 'nullable|numeric|between:-90,90',
             'longitude'       => 'nullable|numeric|between:-180,180',
-            'heure_ouverture' => 'nullable|date_format:H:i',
-            'heure_fermeture' => 'nullable|date_format:H:i',
             'est_de_garde'    => 'boolean',
+            // 7 jours : [{jour: 1, ouverture: "08:00", fermeture: "20:00"}, ...] — ouverture vide = fermé
+            'horaires'             => 'required|array|size:7',
+            'horaires.*.jour'      => 'required|integer|between:1,7|distinct',
+            'horaires.*.ouverture' => 'nullable|date_format:H:i|required_with:horaires.*.fermeture',
+            'horaires.*.fermeture' => 'nullable|date_format:H:i|required_with:horaires.*.ouverture|different:horaires.*.ouverture',
+        ], [
+            'horaires.*.ouverture.required_with' => 'Indiquez l’heure d’ouverture ET de fermeture pour chaque jour ouvert.',
+            'horaires.*.fermeture.required_with' => 'Indiquez l’heure d’ouverture ET de fermeture pour chaque jour ouvert.',
+            'horaires.*.fermeture.different'     => 'L’heure de fermeture doit être différente de l’heure d’ouverture.',
         ]);
+
+        $data['horaires'] = collect($data['horaires'])->mapWithKeys(fn ($j) => [
+            $j['jour'] => ! empty($j['ouverture']) ? ['ouverture' => $j['ouverture'], 'fermeture' => $j['fermeture']] : null,
+        ])->sortKeys()->all();
+        // L'ancien horaire unique n'est plus utilisé une fois les horaires par jour enregistrés
+        $data['heure_ouverture'] = null;
+        $data['heure_fermeture'] = null;
 
         $pharmacie = $request->user()->pharmacie;
         $pharmacie->update($data);
@@ -165,6 +179,7 @@ class OfficineController extends Controller
             'repere'         => $pharmacie->repere,
             'latitude'       => $pharmacie->latitude,
             'longitude'      => $pharmacie->longitude,
+            'horaires'       => $pharmacie->horairesApi(),
             'heureOuverture' => $pharmacie->heure_ouverture ? substr($pharmacie->heure_ouverture, 0, 5) : null,
             'heureFermeture' => $pharmacie->heure_fermeture ? substr($pharmacie->heure_fermeture, 0, 5) : null,
             'estDeGarde'     => $pharmacie->est_de_garde,

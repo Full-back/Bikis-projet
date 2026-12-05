@@ -106,9 +106,9 @@ class Reservation extends Model
                 'repere'     => $pharmacie->repere,
                 'latitude'   => $pharmacie->latitude,
                 'longitude'  => $pharmacie->longitude,
-                'hoursToday' => $pharmacie->heure_ouverture && $pharmacie->heure_fermeture
-                    ? substr($pharmacie->heure_ouverture, 0, 2) . 'h - ' . substr($pharmacie->heure_fermeture, 0, 2) . 'h'
-                    : null,
+                'hoursToday' => ($h = $pharmacie->horaireDuJour())
+                    ? str_replace(':', 'h', $h['ouverture']) . ' - ' . str_replace(':', 'h', $h['fermeture'])
+                    : ($pharmacie->est_de_garde ? '24h/24' : 'Fermée aujourd’hui'),
             ],
             'ordonnanceId' => $this->ordonnance_id ? (string) $this->ordonnance_id : null,
             'medicaments'  => $this->lignes->map(fn (ReservationLigne $ligne) => [

@@ -8,8 +8,10 @@ const { officine } = inject('pro')
 
 const form = reactive({
   nom: '', telephone: '', adresse: '', quartier: '', repere: '',
-  heure_ouverture: '', heure_fermeture: '', est_de_garde: false, latitude: null, longitude: null,
+  est_de_garde: false, latitude: null, longitude: null,
 })
+// Horaires des 7 jours : { jour, nom, ouvert, ouverture, fermeture }
+const horaires = ref([])
 const profil = reactive({ name: '', email: '', phone: '' })
 const etat = ref('loading')
 const erreur = ref('')
@@ -22,10 +24,21 @@ const localisation = ref(false)
 function remplir(o) {
   Object.assign(form, {
     nom: o.nom ?? '', telephone: o.telephone ?? '', adresse: o.adresse ?? '', quartier: o.quartier ?? '', repere: o.repere ?? '',
-    heure_ouverture: o.heureOuverture ?? '', heure_fermeture: o.heureFermeture ?? '', est_de_garde: !!o.estDeGarde,
+    est_de_garde: !!o.estDeGarde,
     latitude: o.latitude, longitude: o.longitude,
   })
+  horaires.value = (o.horaires ?? []).map((j) => ({
+    jour: j.jour, nom: j.nom, ouvert: !!j.ouverture,
+    ouverture: j.ouverture ?? '08:00', fermeture: j.fermeture ?? '20:00',
+  }))
 }
+
+// Recopie les horaires du lundi sur les autres jours ouverts (gain de temps)
+function copierLundi() {
+  const lundi = horaires.value[0]
+  horaires.value.slice(1).forEach((j) => { if (j.ouvert) Object.assign(j, { ouverture: lundi.ouverture, fermeture: lundi.fermeture }) })
+}
+const passeMinuit = (j) => j.ouvert && j.ouverture && j.fermeture && j.fermeture < j.ouverture
 
 async function charger() {
   etat.value = 'loading'
@@ -42,14 +55,14 @@ async function enregistrer() {
   erreur.value = ''
   message.value = ''
   if (!form.nom.trim()) { erreur.value = 'Le nom de la pharmacie est obligatoire.'; return }
-  if (!!form.heure_ouverture !== !!form.heure_fermeture) { erreur.value = 'Indiquez l’heure d’ouverture ET de fermeture.'; return }
+  const incomplet = horaires.value.find((j) => j.ouvert && (!j.ouverture || !j.fermeture || j.ouverture === j.fermeture))
+  if (incomplet) { erreur.value = `${incomplet.nom} : indiquez une heure d’ouverture et une heure de fermeture différentes.`; return }
   occupe.value = true
   try {
     const maj = await majOfficine({
       ...form,
       nom: form.nom.trim(),
-      heure_ouverture: form.heure_ouverture || null,
-      heure_fermeture: form.heure_fermeture || null,
+      horaires: horaires.value.map((j) => ({ jour: j.jour, ouverture: j.ouvert ? j.ouverture : null, fermeture: j.ouvert ? j.fermeture : null })),
     })
     remplir(maj)
     officine.value = maj // met à jour le nom dans le menu
@@ -121,11 +134,20 @@ onMounted(() => {
         </div>
 
         <fieldset>
-          <legend>Horaires</legend>
-          <div class="two">
-            <label class="pro-label">Ouverture<input v-model="form.heure_ouverture" class="pro-input" type="time" /></label>
-            <label class="pro-label">Fermeture<input v-model="form.heure_fermeture" class="pro-input" type="time" /></label>
+          <legend>Horaires d’ouverture</legend>
+          <div class="jours">
+            <div v-for="j in horaires" :key="j.jour" class="jour" :class="{ ferme: !j.ouvert }">
+              <label class="jour-nom"><input v-model="j.ouvert" type="checkbox" :aria-label="`${j.nom} ouvert`" /> {{ j.nom }}</label>
+              <template v-if="j.ouvert">
+                <input v-model="j.ouverture" class="pro-input heure" type="time" :aria-label="`${j.nom} : ouverture`" />
+                <span aria-hidden="true">→</span>
+                <input v-model="j.fermeture" class="pro-input heure" type="time" :aria-label="`${j.nom} : fermeture`" />
+                <small v-if="passeMinuit(j)" class="nuit">jusqu’au lendemain</small>
+              </template>
+              <span v-else class="muted">Fermé</span>
+            </div>
           </div>
+          <button type="button" class="pro-btn pro-btn--ghost pro-btn--small copier" @click="copierLundi">Appliquer les horaires du lundi aux autres jours ouverts</button>
           <label class="toggle"><input v-model="form.est_de_garde" type="checkbox" /> <span><strong>Pharmacie de garde</strong><small>Affichée comme ouverte 24 h/24 et dans le filtre « De garde ».</small></span></label>
         </fieldset>
 
@@ -161,6 +183,14 @@ onMounted(() => {
 .toggle input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--color-primary); }
 .toggle span { display: grid; gap: 2px; }
 .toggle small, .muted { margin: 0; color: var(--color-text-muted); font-size: 12px; }
+.jours { display: grid; gap: 6px; }
+.jour { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 48px; padding: 4px 0; border-bottom: 1px solid var(--color-border); }
+.jour-nom { display: flex; align-items: center; gap: 8px; width: 120px; font-size: 14px; font-weight: 800; cursor: pointer; }
+.jour-nom input { width: 18px; height: 18px; accent-color: var(--color-primary); }
+.jour.ferme .jour-nom { color: var(--color-text-muted); }
+.heure { width: 120px; min-height: 40px; }
+.nuit { color: var(--color-text-muted); font-size: 12px; }
+.copier { justify-self: start; }
 @media (min-width: 700px) { .two { grid-template-columns: 1fr 1fr; } }
 @media (min-width: 1100px) { .layout { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; } }
 </style>

@@ -9,6 +9,7 @@ import { creerReservation, getReservationParId } from '../services/reservationsS
 import { useReservationsStore } from '../stores/reservationsStore'
 import { getPositionRapide } from '../services/pharmacieService'
 import { useAuthStore } from '../stores/authStore'
+import { horairesSemaine, prochaineOuverture } from '../utils/horaires'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,6 +21,8 @@ const retryKey = ref(0)
 const pharmacy = computed(() => ordonnance.selectedPharmacy)
 const medicines = computed(() => ordonnance.medicinesForSelectedPharmacy)
 const summaryText = computed(() => `${ordonnance.availableCount}/${ordonnance.totalCount} médicaments disponibles`)
+const ouverture = computed(() => prochaineOuverture(pharmacy.value?.horaires))
+const semaine = computed(() => horairesSemaine(pharmacy.value?.horaires))
 const mapUrl = computed(() => {
   if (!pharmacy.value) return '#'
   return `https://www.google.com/maps/dir/?api=1&destination=${pharmacy.value.latitude},${pharmacy.value.longitude}`
@@ -138,7 +141,7 @@ watch(() => [route.params.id, retryKey.value], loadPharmacy, { immediate: true }
 
         <div class="pharmacy-status" :class="pharmacy.status === 'ouverte' ? 'pharmacy-status--open' : 'pharmacy-status--closed'">
           <span class="status-dot" aria-hidden="true"></span>
-          <template v-if="pharmacy.status !== 'ouverte'">Fermée</template>
+          <template v-if="pharmacy.status !== 'ouverte'">Fermée<template v-if="ouverture"> · ouvre {{ ouverture }}</template></template>
           <template v-else-if="pharmacy.deGarde">Ouverte · pharmacie de garde</template>
           <template v-else>Ouverte jusqu'à {{ pharmacy.closingTime }}</template>
         </div>
@@ -148,6 +151,15 @@ watch(() => [route.params.id, retryKey.value], loadPharmacy, { immediate: true }
           <a class="contact-button" :href="`tel:${pharmacy.telephone}`">Appeler</a>
         </div>
 
+        <details v-if="semaine.length && !pharmacy.deGarde" class="horaires surface">
+          <summary>Horaires de la semaine</summary>
+          <ul>
+            <li v-for="j in semaine" :key="j.jour" :class="{ 'is-today': j.aujourdhui, 'is-closed': !j.ouverture }">
+              <span>{{ j.nom }}<template v-if="j.aujourdhui"> (aujourd’hui)</template></span><span>{{ j.texte }}</span>
+            </li>
+          </ul>
+        </details>
+
         <div class="availability-summary" :class="ordonnance.summaryTone" role="status">{{ summaryText }}</div>
 
         <section class="medicine-list" aria-label="Disponibilité des médicaments">
@@ -155,7 +167,7 @@ watch(() => [route.params.id, retryKey.value], loadPharmacy, { immediate: true }
         </section>
 
         <RecapTotal :total="ordonnance.totalPrice" :available-count="ordonnance.availableCount" :total-count="ordonnance.totalCount" />
-        <p v-if="pharmacy.status === 'fermée'" class="opening-note">Réservation possible pour la prochaine ouverture, demain à {{ pharmacy.openingTime }}.</p>
+        <p v-if="pharmacy.status === 'fermée'" class="opening-note">Réservation possible pour la prochaine ouverture<template v-if="ouverture">, {{ ouverture }}</template>.</p>
       </template>
     </div>
 
@@ -165,7 +177,7 @@ watch(() => [route.params.id, retryKey.value], loadPharmacy, { immediate: true }
         <button class="action-button action-button--primary" type="button" disabled>Aucun médicament disponible ici</button>
       </template>
       <template v-else-if="pharmacy.status === 'fermée'">
-        <button class="action-button action-button--primary" type="button" @click="reserve">Réserver pour l'ouverture · {{ pharmacy.openingTime }}</button>
+        <button class="action-button action-button--primary" type="button" @click="reserve">Réserver pour l'ouverture<template v-if="ouverture"> · {{ ouverture }}</template></button>
       </template>
       <template v-else-if="ordonnance.availableCount === ordonnance.totalCount">
         <button class="action-button action-button--primary" type="button" @click="reserve">Réserver</button>
@@ -187,6 +199,12 @@ watch(() => [route.params.id, retryKey.value], loadPharmacy, { immediate: true }
 .detail-title { min-width: 0; }.detail-title h1 { margin: 0 0 3px; color: var(--color-primary); font-size: 21px; font-weight: 800; line-height: 1.2; }.detail-title p { color: var(--color-text-muted); font-size: 12px; }
 .pharmacy-status { display: inline-flex; min-height: 32px; align-items: center; gap: 7px; padding: 6px 11px; border-radius: var(--radius-full); font-size: 12px; font-weight: 800; }
 .pharmacy-status--open { background: var(--color-primary-light); color: var(--color-primary); }.pharmacy-status--closed { background: color-mix(in srgb, var(--color-text-muted) 14%, var(--color-bg)); color: var(--color-text); }.status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.horaires { margin: 0 0 16px; padding: 12px 14px; }
+.horaires summary { color: var(--color-primary); font-size: 14px; font-weight: 800; cursor: pointer; }
+.horaires ul { display: grid; gap: 0; margin: 10px 0 0; padding: 0; list-style: none; }
+.horaires li { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--color-border); font-size: 14px; }
+.horaires li.is-today { color: var(--color-primary); font-weight: 800; }
+.horaires li.is-closed span:last-child { color: var(--color-text-muted); }
 .contact-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 18px; }.contact-button { display: grid; min-height: 44px; place-items: center; border: 1px solid var(--color-primary); border-radius: var(--radius-sm); background: transparent; color: var(--color-primary); font-size: 13px; font-weight: 800; text-decoration: none; }
 .availability-summary { margin-bottom: 12px; padding: 11px 14px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 800; }.availability-summary--complete { background: var(--color-primary-light); color: var(--color-primary); }.availability-summary--partial { background: color-mix(in srgb, var(--color-accent) 24%, var(--color-bg)); color: var(--color-text); }.availability-summary--none { background: color-mix(in srgb, var(--color-text-muted) 14%, var(--color-bg)); color: var(--color-text); }
 .garde-badge { display: inline-block; margin-top: 5px; padding: 2px 8px; border-radius: var(--radius-full); background: var(--color-primary); color: #fff; font-size: 11px; font-weight: 800; }

@@ -36,7 +36,10 @@ export const getCatalogue = (q = '') =>
   appel(api.get('/pro/catalogue', { params: q.trim() ? { q: q.trim() } : {} }), 'Impossible de charger le catalogue.')
 export const ajouterStock = ({ medicament, prixUnitaire, quantite }) =>
   appel(api.post('/pro/stocks', { medicament, prix_unitaire: prixUnitaire, quantite }), 'Impossible d’ajouter ce médicament.')
-export const majStock = (id, { prixUnitaire, quantite }) =>
+// Mise à jour rapide : [{ id, quantite, prixUnitaire }, ...] en une seule requête (tout ou rien)
+export const majStocksGroupee = (lignes) =>
+  appel(api.patch('/pro/stocks', { stocks: lignes.map((l) => ({ id: l.id, quantite: l.quantite, prix_unitaire: l.prixUnitaire })) }), 'Impossible d’enregistrer les stocks.')
+export const majStock =(id, { prixUnitaire, quantite }) =>
   appel(api.patch(`/pro/stocks/${id}`, {
     ...(prixUnitaire !== undefined ? { prix_unitaire: prixUnitaire } : {}),
     ...(quantite !== undefined ? { quantite } : {}),
