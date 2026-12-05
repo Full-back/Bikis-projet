@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ajouterStock, getCatalogue, getStocks, majStock, majStocksGroupee, retirerStock } from '../../services/proService'
 import { getParametresPublics } from '../../services/adminService'
 import { formatFcfa } from '../../utils/formatFcfa'
+import ProImportStocks from './ProImportStocks.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +26,15 @@ const erreur = ref('')
 const message = ref('')
 const brouillons = ref({}) // { [id]: { quantite, prixUnitaire } } modifications non enregistrées
 const enregistrement = ref(null)
+
+// Import d'un fichier Excel / CSV
+const fenetreImport = ref(false)
+async function apresImport(texte) {
+  fenetreImport.value = false
+  brouillons.value = {} // les quantités viennent du fichier : on repart des valeurs du serveur
+  await charger()
+  message.value = texte
+}
 
 // Ajout depuis le catalogue Bikis
 const fenetreAjout = ref(false)
@@ -205,8 +215,12 @@ onMounted(charger)
         <h1>Catalogue et stocks</h1>
         <p>Les clients voient vos prix et vos disponibilités en temps réel.</p>
       </div>
-      <button type="button" class="pro-btn" @click="ouvrirAjout">+ Ajouter un médicament</button>
+      <div class="actions-tete">
+        <button type="button" class="pro-btn pro-btn--ghost" @click="fenetreImport = true">📥 Importer un fichier Excel</button>
+        <button type="button" class="pro-btn" @click="ouvrirAjout">+ Ajouter un médicament</button>
+      </div>
     </header>
+    <ProImportStocks v-if="fenetreImport" @fermer="fenetreImport = false" @importe="apresImport" />
 
     <div class="toolbar">
       <input v-model="recherche" class="pro-input" type="search" placeholder="Rechercher (nom, DCI, code-barres)" aria-label="Rechercher dans mes stocks" />
@@ -307,6 +321,7 @@ onMounted(charger)
 
 <style scoped>
 .toolbar { display: grid; gap: 10px; margin-bottom: 16px; }
+.actions-tete { display: flex; flex-wrap: wrap; gap: 8px; }
 .list { display: grid; gap: 12px; }
 .stock { display: grid; gap: 12px; }
 .stock--rupture { border-color: var(--color-danger); }

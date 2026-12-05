@@ -86,6 +86,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/stocks', [Pro\StockController::class, 'index']);
         Route::post('/stocks', [Pro\StockController::class, 'store']);
         Route::patch('/stocks', [Pro\StockController::class, 'majGroupee']);
+        Route::post('/stocks/import', [Pro\StockController::class, 'import'])->middleware('throttle:30,60');
+        Route::get('/stocks/export', [Pro\StockController::class, 'export']);
         Route::patch('/stocks/{id}', [Pro\StockController::class, 'update'])->whereNumber('id');
         Route::delete('/stocks/{id}', [Pro\StockController::class, 'destroy'])->whereNumber('id');
 

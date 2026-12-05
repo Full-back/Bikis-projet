@@ -7,7 +7,9 @@ use App\Models\Activite;
 use App\Models\Medicament;
 use App\Models\Stock;
 use Illuminate\Http\Request;
+use App\Services\ImportStocks;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -147,6 +149,78 @@ class StockController extends Controller
         });
 
         return response()->json($stocks->map(fn (Stock $s) => $this->versApi($s))->values());
+    }
+
+    /**
+     * POST /api/pro/stocks/import  (multipart : fichier, appliquer=0|1, absents_en_rupture=0|1)
+     * appliquer=0 : aperçu seulement. appliquer=1 : enregistre (même fichier renvoyé, tout ou rien).
+     */
+    public function import(Request $request, ImportStocks $import)
+    {
+        $data = $request->validate([
+            'fichier'            => 'required|file|max:5120|mimes:xlsx,csv,txt,ods',
+            'appliquer'          => 'boolean',
+            'absents_en_rupture' => 'boolean',
+        ], ['fichier.mimes' => 'Format non pris en charge : utilisez un fichier Excel (.xlsx), .csv ou .ods.', 'fichier.max' => 'Fichier trop lourd (5 Mo maximum).']);
+
+        $pharmacie = $request->user()->pharmacie;
+        $analyse = $import->analyser($request->file('fichier'), $pharmacie->id);
+
+        if (! ($data['appliquer'] ?? false)) {
+            return response()->json($analyse);
+        }
+
+        $aAppliquer = collect($analyse['lignes'])->whereIn('type', ['maj', 'ajout']);
+        $absentsEnRupture = (bool) ($data['absents_en_rupture'] ?? false);
+        $mises = 0;
+
+        DB::transaction(function () use ($aAppliquer, $pharmacie, $analyse, $absentsEnRupture, &$mises) {
+            foreach ($aAppliquer as $l) {
+                $stock = $l['type'] === 'maj'
+                    ? Stock::where('pharmacie_id', $pharmacie->id)->lockForUpdate()->findOrFail($l['stockId'])
+                    : new Stock(['pharmacie_id' => $pharmacie->id, 'medicament_id' => $l['medicamentId']]);
+                $stock->quantite = $l['quantite'];
+                if ($l['prix'] !== null) {
+                    $stock->prix_unitaire = $l['prix'];
+                }
+                $stock->statut = Stock::statutPour($stock->quantite);
+                $stock->save();
+                $mises++;
+            }
+
+            // Option : ce qui n'est plus dans le fichier n'est plus en stock
+            if ($absentsEnRupture) {
+                $presents = collect($analyse['lignes'])->pluck('medicamentId')->filter()->all();
+                $mises += Stock::where('pharmacie_id', $pharmacie->id)->whereNotIn('medicament_id', $presents)
+                    ->where('quantite', '>', 0)->update(['quantite' => 0, 'statut' => 'rupture', 'updated_at' => now()]);
+            }
+        });
+
+        Activite::enregistrer('stock.import', $pharmacie, "Import de stock de {$pharmacie->nom} : {$mises} ligne(s) modifiée(s)",
+            $analyse['resume'] + ['fichier' => $request->file('fichier')->getClientOriginalName(), 'absents_en_rupture' => $absentsEnRupture]);
+
+        return response()->json(['enregistrees' => $mises, 'resume' => $analyse['resume']]);
+    }
+
+    /** GET /api/pro/stocks/export : le catalogue actuel en Excel (sert aussi de modèle à remplir) */
+    public function export(Request $request)
+    {
+        $pharmacie = $request->user()->pharmacie;
+        $stocks = Stock::where('pharmacie_id', $pharmacie->id)->with('medicament')->get()->sortBy('medicament.nom');
+
+        $chemin = storage_path('app/export-' . Str::random(16) . '.xlsx'); // supprimé après l'envoi
+        $writer = new \OpenSpout\Writer\XLSX\Writer();
+        $writer->openToFile($chemin);
+        $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues(['Code-barres', 'Médicament', 'Dosage', 'Quantité', 'Prix unitaire'], (new \OpenSpout\Common\Entity\Style\Style())->setFontBold()));
+        foreach ($stocks as $s) {
+            // Code-barres en texte : sinon Excel l'affiche en 1,23E+12
+            $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues([(string) $s->medicament->code_barre, $s->medicament->nom, (string) $s->medicament->dosage, $s->quantite, $s->prix_unitaire]));
+        }
+        $writer->close();
+
+        $nom = 'stock-' . Str::slug($pharmacie->nom) . '-' . now()->format('Y-m-d') . '.xlsx';
+
+        return response()->download($chemin, $nom)->deleteFileAfterSend();
     }
 
     /** DELETE /api/pro/stocks/{id} — retire le médicament du catalogue */

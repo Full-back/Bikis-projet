@@ -36,7 +36,29 @@ export const getCatalogue = (q = '') =>
   appel(api.get('/pro/catalogue', { params: q.trim() ? { q: q.trim() } : {} }), 'Impossible de charger le catalogue.')
 export const ajouterStock = ({ medicament, prixUnitaire, quantite }) =>
   appel(api.post('/pro/stocks', { medicament, prix_unitaire: prixUnitaire, quantite }), 'Impossible d’ajouter ce médicament.')
-// Mise à jour rapide : [{ id, quantite, prixUnitaire }, ...] en une seule requête (tout ou rien)
+// Import Excel / CSV : aperçu (rien n'est modifié) puis application
+function formulaireImport(fichier, extra = {}) {
+  const donnees = new FormData()
+  donnees.append('fichier', fichier)
+  Object.entries(extra).forEach(([cle, valeur]) => donnees.append(cle, valeur))
+  return donnees
+}
+export const apercuImport = (fichier) =>
+  appel(api.post('/pro/stocks/import', formulaireImport(fichier, { appliquer: 0 })), 'Impossible de lire ce fichier.')
+export const appliquerImport = (fichier, absentsEnRupture = false) =>
+  appel(api.post('/pro/stocks/import', formulaireImport(fichier, { appliquer: 1, absents_en_rupture: absentsEnRupture ? 1 : 0 })), 'Impossible d’enregistrer l’import.')
+
+// Téléchargement du stock actuel en Excel (sert aussi de modèle)
+export async function telechargerStockExcel() {
+  const reponse = await appel(api.get('/pro/stocks/export', { responseType: 'blob' }), 'Téléchargement impossible.')
+  const lien = document.createElement('a')
+  lien.href = URL.createObjectURL(reponse)
+  lien.download = `stock-bikis-${new Date().toISOString().slice(0, 10)}.xlsx`
+  lien.click()
+  setTimeout(() => URL.revokeObjectURL(lien.href), 1000)
+}
+
+// Mise à jour rapide :[{ id, quantite, prixUnitaire }, ...] en une seule requête (tout ou rien)
 export const majStocksGroupee = (lignes) =>
   appel(api.patch('/pro/stocks', { stocks: lignes.map((l) => ({ id: l.id, quantite: l.quantite, prix_unitaire: l.prixUnitaire })) }), 'Impossible d’enregistrer les stocks.')
 export const majStock =(id, { prixUnitaire, quantite }) =>
