@@ -14,6 +14,9 @@ use App\Http\Controllers\Admin;
 Route::get('/ping',fn ()=>'Bikis API OK');
 // Limite les essais de mot de passe (10 / minute)
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,60');
+// Confirmation de l'email par code (3 codes faux = adresse bloquée 15 min)
+Route::post('/register/verifier', [AuthController::class, 'verifierInscription'])->middleware('throttle:10,10');
+Route::post('/register/renvoyer', [AuthController::class, 'renvoyerCode'])->middleware('throttle:3,10');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 // Connexion séparée de l'espace pharmacie (pharmaciens uniquement)
 Route::post('/pro/login', [AuthController::class, 'loginPro'])->middleware('throttle:10,1');

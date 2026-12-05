@@ -6,6 +6,7 @@ use App\Models\Activite;
 use App\Models\Parametre;
 use App\Models\Pharmacie;
 use App\Models\User;
+use App\Services\VerificationInscription;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -14,8 +15,18 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function register(Request $request)
+    /**
+     * POST /api/register
+     * - Avec un email : rien n'est créé tout de suite, un code est envoyé (réponse 202).
+     *   Le compte est créé par POST /api/register/verifier avec le bon code.
+     * - Téléphone seul : compte créé directement (pas encore de vérification SMS).
+     */
+    public function register(Request $request, VerificationInscription $verification)
     {
+        if ($request->filled('email')) {
+            $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
+        }
+
         $data = $request->validate([
             'name'           => 'required|string|max:255',
             'email'          => 'nullable|required_without:phone|email|unique:users,email',
@@ -28,7 +39,86 @@ class AuthController extends Controller
             'phone.unique' => 'Inscription impossible avec ce numéro. Déjà inscrit ? Connectez-vous.',
         ]);
 
+        if (! empty($data['email'])) {
+            if ($verification->estBloque($data['email'])) {
+                return $this->reponseBloquee($verification, $data['email']);
+            }
+            // Mot de passe haché dès maintenant : jamais conservé en clair, même dans le cache
+            $data['password'] = Hash::make($data['password']);
+            $verification->demarrer($data);
+
+            return response()->json([
+                'verification_requise' => true,
+                'email'                => $data['email'],
+                'minutes'              => VerificationInscription::MINUTES_VALIDITE,
+                'message'              => "Un code à 6 chiffres a été envoyé à {$data['email']}.",
+            ], 202);
+        }
+
+        return $this->creerCompteClient($data);
+    }
+
+    /** POST /api/register/verifier  { email, code } — crée le compte si le code est bon */
+    public function verifierInscription(Request $request, VerificationInscription $verification)
+    {
+        $data = $request->validate([
+            'email' => 'required|email|max:255',
+            'code'  => 'required|string|max:10',
+        ]);
+        $email = strtolower(trim($data['email']));
+        $code = preg_replace('/\D/', '', $data['code']);
+
+        $resultat = $verification->verifier($email, $code);
+
+        return match ($resultat['erreur'] ?? null) {
+            'bloque'    => $this->reponseBloquee($verification, $email),
+            'expire'    => response()->json(['code' => 'expire', 'message' => 'Ce code a expiré. Recommencez l’inscription.'], 410),
+            'incorrect' => response()->json([
+                'code'     => 'incorrect',
+                'restants' => $resultat['restants'],
+                'message'  => 'Code incorrect. Il vous reste ' . $resultat['restants'] . ' essai' . ($resultat['restants'] > 1 ? 's' : '') . '.',
+            ], 422),
+            // Bon code. Revérifie l'unicité : un compte a pu être créé entre-temps avec ces coordonnées.
+            default     => User::where('email', $resultat['donnees']['email'])
+                    ->when($resultat['donnees']['phone'] ?? null, fn ($q, $p) => $q->orWhere('phone', $p))->exists()
+                ? response()->json(['code' => 'existe', 'message' => 'Un compte existe déjà avec ces coordonnées. Connectez-vous.'], 409)
+                : $this->creerCompteClient($resultat['donnees'] + ['email_verified_at' => now()]),
+        };
+    }
+
+    /** POST /api/register/renvoyer  { email } */
+    public function renvoyerCode(Request $request, VerificationInscription $verification)
+    {
+        $email = strtolower(trim($request->validate(['email' => 'required|email|max:255'])['email']));
+
+        return match ($verification->renvoyer($email)) {
+            'ok'     => response()->json(['message' => 'Un nouveau code a été envoyé.']),
+            'bloque' => $this->reponseBloquee($verification, $email),
+            'limite' => response()->json(['code' => 'limite', 'message' => 'Nombre maximum de renvois atteint. Recommencez l’inscription dans quelques minutes.'], 429),
+            default  => response()->json(['code' => 'expire', 'message' => 'Ce code a expiré. Recommencez l’inscription.'], 410),
+        };
+    }
+
+    private function reponseBloquee(VerificationInscription $verification, string $email)
+    {
+        $minutes = $verification->minutesBlocage($email);
+
+        return response()->json([
+            'code'    => 'bloque',
+            'minutes' => $minutes,
+            'message' => "Trop de codes incorrects : cette adresse est bloquée pendant {$minutes} min. Réessayez plus tard.",
+        ], 429);
+    }
+
+    private function creerCompteClient(array $data)
+    {
+        $verifieLe = $data['email_verified_at'] ?? null;
+        unset($data['email_verified_at']);
+
         $user = User::create($data);
+        if ($verifieLe) {
+            $user->forceFill(['email_verified_at' => $verifieLe])->save();
+        }
         $token = $user->createToken('bikis')->plainTextToken;
         Activite::enregistrer('inscription.client', $user, "Nouveau client : {$user->name}", [], $user);
 

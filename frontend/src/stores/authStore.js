@@ -26,10 +26,25 @@ export const useAuthStore = defineStore('auth', {
       localStorage.setItem('bikis_token', data.token)
     },
 
+    // Avec un email : renvoie { verification_requise: true, email } (le compte n'existe pas encore)
     async register(form) {
       const { data } = await api.post('/register', form)
+      if (data.verification_requise) return data
       this._setSession(data)
       this.suggereAidant = data.suggere_aidant
+      return data
+    },
+
+    // Code reçu par email : crée le compte et ouvre la session
+    async verifierInscription(email, code) {
+      const { data } = await api.post('/register/verifier', { email, code })
+      this._setSession(data)
+      this.suggereAidant = data.suggere_aidant
+    },
+
+    async renvoyerCode(email) {
+      const { data } = await api.post('/register/renvoyer', { email })
+      return data
     },
 
     async login(identifiant, password) {

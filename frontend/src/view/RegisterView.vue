@@ -16,7 +16,36 @@
         </span>
       </div>
 
-      <form v-if="!registrationComplete" class="auth-form" @submit.prevent="handleRegister">
+      <!-- Étape de confirmation : code reçu par email -->
+      <form v-if="verification && !registrationComplete" class="auth-form" @submit.prevent="validerCode">
+        <div class="step-heading">
+          <span>Dernière étape</span>
+          <h2>Confirmez votre email</h2>
+          <p>Nous avons envoyé un code à 6 chiffres à <strong>{{ verification.email }}</strong>. Il est valable {{ verification.minutes }} minutes.</p>
+        </div>
+        <div class="field">
+          <label for="code">Code de confirmation</label>
+          <input
+            id="code" v-model="code" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code"
+            maxlength="6" placeholder="••••••" :disabled="bloque" @input="code = code.replace(/\D/g, '')"
+          />
+          <p v-if="codeErreur" class="error" role="alert">{{ codeErreur }}</p>
+          <p v-if="codeInfo" class="code-info" role="status">{{ codeInfo }}</p>
+        </div>
+
+        <div class="form-actions">
+          <button class="previous-btn" type="button" @click="modifierEmail">Modifier l’email</button>
+          <button type="submit" class="submit-btn" :disabled="loading || bloque || code.length !== 6">
+            {{ loading ? 'Vérification…' : 'Confirmer' }}
+          </button>
+        </div>
+        <button type="button" class="lien-renvoi" :disabled="renvoiEnCours || bloque || attenteRenvoi > 0" @click="renvoyer">
+          {{ attenteRenvoi > 0 ? `Renvoyer le code (${attenteRenvoi} s)` : 'Je n’ai rien reçu : renvoyer le code' }}
+        </button>
+        <p class="code-aide">Pensez à regarder dans vos spams. Après 3 codes faux, l’adresse est bloquée 15 minutes.</p>
+      </form>
+
+      <form v-else-if="!registrationComplete" class="auth-form" @submit.prevent="handleRegister">
         <template v-if="currentStep === 1">
           <div class="step-heading"><span>Étape 1 sur 3</span><h2>Parlez-nous de vous</h2><p>Commencez avec votre identité.</p></div>
           <div class="name-fields">
@@ -96,7 +125,7 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { onBeforeUnmount, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 
@@ -210,7 +239,7 @@ async function handleRegister() {
 
   loading.value = true
   try {
-    await auth.register({
+    const reponse = await auth.register({
       name: `${form.firstName.trim()} ${form.lastName.trim()}`.trim(),
       email: form.email.trim() || null,
       phone: form.phone.trim() || null,
@@ -218,12 +247,21 @@ async function handleRegister() {
       password: form.password,
       password_confirmation: form.passwordConfirm,
     })
-    if (auth.suggereAidant) {
-      registrationComplete.value = true
-    } else {
-      router.push({ name: 'home' })
+    if (reponse?.verification_requise) {
+      // Le compte sera créé après la saisie du code reçu par email
+      verification.value = { email: reponse.email, minutes: reponse.minutes }
+      code.value = ''
+      codeErreur.value = ''
+      codeInfo.value = ''
+      demarrerAttenteRenvoi()
+      return
     }
+    terminerInscription()
   } catch (err) {
+    if (err.response?.status === 429 && err.response.data?.code === 'bloque') {
+      generalError.value = err.response.data.message
+      return
+    }
     const serverErrors = err.response?.status === 422 ? err.response.data.errors ?? {} : {}
     const fieldMap = {
       name: 'firstName',
@@ -246,6 +284,77 @@ async function handleRegister() {
     }
   } finally {
     loading.value = false
+  }
+}
+
+// ---------- Confirmation par code ----------
+const verification = ref(null) // { email, minutes } quand un code a été envoyé
+const code = ref('')
+const codeErreur = ref('')
+const codeInfo = ref('')
+const bloque = ref(false)
+const renvoiEnCours = ref(false)
+const attenteRenvoi = ref(0)
+let minuteur = null
+
+function demarrerAttenteRenvoi(secondes = 30) {
+  clearInterval(minuteur)
+  attenteRenvoi.value = secondes
+  minuteur = setInterval(() => {
+    attenteRenvoi.value -= 1
+    if (attenteRenvoi.value <= 0) clearInterval(minuteur)
+  }, 1000)
+}
+onBeforeUnmount(() => clearInterval(minuteur))
+
+function terminerInscription() {
+  if (auth.suggereAidant) registrationComplete.value = true
+  else router.push({ name: 'home' })
+}
+
+function modifierEmail() {
+  verification.value = null
+  bloque.value = false
+  currentStep.value = 2
+}
+
+async function validerCode() {
+  codeErreur.value = ''
+  codeInfo.value = ''
+  loading.value = true
+  try {
+    await auth.verifierInscription(verification.value.email, code.value)
+    terminerInscription()
+  } catch (err) {
+    const data = err.response?.data ?? {}
+    codeErreur.value = data.message ?? 'Vérification impossible. Réessayez.'
+    code.value = ''
+    if (data.code === 'bloque') bloque.value = true
+    if (data.code === 'expire' || data.code === 'existe') {
+      // Plus de code en attente : retour au formulaire
+      generalError.value = data.message
+      verification.value = null
+      currentStep.value = data.code === 'existe' ? 2 : 3
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+async function renvoyer() {
+  codeErreur.value = ''
+  codeInfo.value = ''
+  renvoiEnCours.value = true
+  try {
+    const data = await auth.renvoyerCode(verification.value.email)
+    codeInfo.value = data.message
+    demarrerAttenteRenvoi(60)
+  } catch (err) {
+    const data = err.response?.data ?? {}
+    codeErreur.value = data.message ?? 'Renvoi impossible pour le moment.'
+    if (data.code === 'bloque') bloque.value = true
+  } finally {
+    renvoiEnCours.value = false
   }
 }
 </script>
@@ -420,6 +529,12 @@ input:focus {
   font-weight: 600;
   text-decoration: none;
 }
+
+.code-input { font-size: 26px !important; font-weight: 800; letter-spacing: 12px; text-align: center; }
+.code-info { margin: 0; color: var(--color-primary); font-size: 12px; font-weight: 700; }
+.code-aide { margin: 0; color: #68756f; font-size: 12px; line-height: 1.4; text-align: center; }
+.lien-renvoi { padding: 6px; border: 0; background: none; color: #1f5c4c; font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.lien-renvoi:disabled { color: #a0aea7; text-decoration: none; cursor: not-allowed; }
 
 .registration-success { display: grid; gap: 14px; color: #263d34; font-size: 14px; line-height: 1.5; text-align: center; }
 .registration-success p { margin: 0; }
