@@ -1,6 +1,16 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 
+// Pages de l'administration et l'autorisation que chacune exige (menu + redirections)
+export const PAGES_ADMIN = [
+  { name: 'admin-dashboard', label: 'Statistiques', permission: 'statistiques', icon: 'chart' },
+  { name: 'admin-pharmacies', label: 'Pharmacies', permission: 'pharmacies', icon: 'store' },
+  { name: 'admin-utilisateurs', label: 'Utilisateurs', permission: 'utilisateurs', icon: 'users' },
+  { name: 'admin-roles', label: 'Rôles', permission: 'roles', icon: 'key' },
+  { name: 'admin-activites', label: 'Activités', permission: 'activites', icon: 'list' },
+  { name: 'admin-parametres', label: 'Paramètres', permission: 'parametres', icon: 'gear' },
+]
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -45,6 +55,25 @@ const router = createRouter({
         { path: 'officine', name: 'pro-officine', component: () => import('../view/pro/ProOfficineView.vue') },
       ],
     },
+    { path: '/pro/inscription', name: 'pro-inscription', component: () => import('../view/pro/ProInscriptionView.vue') },
+
+    // ---------------- Administration ----------------
+    { path: '/admin/connexion', name: 'admin-login', component: () => import('../view/admin/AdminLoginView.vue') },
+    {
+      path: '/admin',
+      component: () => import('../view/admin/AdminLayout.vue'),
+      meta: { requiresAdmin: true },
+      children: [
+        { path: '', name: 'admin-dashboard', component: () => import('../view/admin/AdminDashboardView.vue'), meta: { permission: 'statistiques' } },
+        { path: 'pharmacies', name: 'admin-pharmacies', component: () => import('../view/admin/AdminPharmaciesView.vue'), meta: { permission: 'pharmacies' } },
+        { path: 'pharmacies/:id', name: 'admin-pharmacie-detail', component: () => import('../view/admin/AdminPharmacieDetailView.vue'), meta: { permission: 'pharmacies' } },
+        { path: 'utilisateurs', name: 'admin-utilisateurs', component: () => import('../view/admin/AdminUtilisateursView.vue'), meta: { permission: 'utilisateurs' } },
+        { path: 'roles', name: 'admin-roles', component: () => import('../view/admin/AdminRolesView.vue'), meta: { permission: 'roles' } },
+        { path: 'activites', name: 'admin-activites', component: () => import('../view/admin/AdminActivitesView.vue'), meta: { permission: 'activites' } },
+        { path: 'parametres', name: 'admin-parametres', component: () => import('../view/admin/AdminParametresView.vue'), meta: { permission: 'parametres' } },
+        { path: 'sans-acces', name: 'admin-sans-acces', component: () => import('../view/admin/AdminSansAccesView.vue') },
+      ],
+    },
 
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../view/NotFoundView.vue') },
   ],
@@ -59,6 +88,16 @@ router.beforeEach(async (to) => {
   if (to.matched.some((r) => r.meta.requiresPharmacien)) {
     if (auth.isAuthenticated && !auth.user) await auth.fetchMe() // après un rechargement
     if (!auth.isPharmacien) return { name: 'pro-login', query: { redirect: to.fullPath } }
+  }
+  // Administration : sa propre connexion, puis la page n'est ouverte qu'avec l'autorisation voulue
+  if (to.matched.some((r) => r.meta.requiresAdmin)) {
+    if (auth.isAuthenticated && !auth.user) await auth.fetchMe()
+    if (!auth.isAdmin) return { name: 'admin-login', query: { redirect: to.fullPath } }
+    if (to.meta.permission && !auth.aPermission(to.meta.permission)) {
+      // Tableau de bord interdit : on ouvre la première page autorisée
+      const premiere = PAGES_ADMIN.find((p) => auth.aPermission(p.permission))
+      return premiere && to.name === 'admin-dashboard' ? { name: premiere.name } : { name: 'admin-sans-acces' }
+    }
   }
 })
 

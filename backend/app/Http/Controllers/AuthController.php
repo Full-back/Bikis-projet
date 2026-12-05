@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Activite;
+use App\Models\Parametre;
+use App\Models\Pharmacie;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -21,6 +26,7 @@ class AuthController extends Controller
 
         $user = User::create($data);
         $token = $user->createToken('bikis')->plainTextToken;
+        Activite::enregistrer('inscription.client', $user, "Nouveau client : {$user->name}", [], $user);
 
         // Suggestion d'aidant pour les seniors (seuil modifiable)
         $suggereAidant = $user->date_naissance
@@ -49,11 +55,9 @@ class AuthController extends Controller
                 'identifiant' => ['Identifiants incorrects.'],
             ]);
         }
+        $this->verifierNonSuspendu($user, 'identifiant');
 
-        return response()->json([
-            'user' => $user,
-            'token' => $user->createToken('bikis')->plainTextToken,
-        ]);
+        return $this->ouvrirSession($user, 'bikis', 'connexion.client');
     }
 
     /**
@@ -76,16 +80,106 @@ class AuthController extends Controller
                 'email' => ['Identifiants incorrects ou compte non rattaché à une pharmacie.'],
             ]);
         }
+        $this->verifierNonSuspendu($user, 'email');
+
+        // Mot de passe correct : on peut dire au titulaire où en est sa pharmacie
+        $pharmacie = $user->pharmacie;
+        if ($pharmacie->statut === 'en_attente') {
+            throw ValidationException::withMessages(['email' => ['Votre pharmacie est en attente de validation par l’équipe Bikis. Vous serez prévenu dès son activation.']]);
+        }
+        if ($pharmacie->statut === 'suspendue') {
+            $motif = $pharmacie->motif_suspension ? " Motif : {$pharmacie->motif_suspension}." : '';
+            throw ValidationException::withMessages(['email' => ["Le compte de votre pharmacie est suspendu.{$motif} Contactez le support Bikis."]]);
+        }
+
+        return $this->ouvrirSession($user, 'bikis-pro', 'connexion.pharmacie');
+    }
+
+    /** POST /api/admin/login — administrateurs uniquement */
+    public function loginAdmin(Request $request)
+    {
+        $request->validate([
+            'email'    => 'required|email',
+            'password' => 'required|string',
+        ]);
+
+        $user = User::where('email', strtolower(trim($request->email)))->first();
+
+        if (! $user || ! Hash::check($request->password, $user->password) || $user->role !== 'admin') {
+            throw ValidationException::withMessages(['email' => ['Identifiants incorrects.']]);
+        }
+        $this->verifierNonSuspendu($user, 'email');
+
+        return $this->ouvrirSession($user, 'bikis-admin', 'connexion.admin');
+    }
+
+    /**
+     * POST /api/pro/inscription — une pharmacie demande à rejoindre Bikis.
+     * Elle reste "en attente" (invisible, connexion impossible) jusqu'à l'activation par un administrateur.
+     */
+    public function inscriptionPharmacie(Request $request)
+    {
+        if (! Parametre::get('inscriptions_pharmacies')) {
+            return response()->json(['message' => 'Les inscriptions de pharmacies sont fermées pour le moment.'], 403);
+        }
+
+        $data = $request->validate([
+            'pharmacie'   => 'required|string|max:120',
+            'telephone'   => 'required|string|max:30',
+            'quartier'    => 'required|string|max:80',
+            'adresse'     => 'nullable|string|max:200',
+            'responsable' => 'required|string|max:255',
+            'email'       => 'required|email|max:255|unique:users,email',
+            'password'    => 'required|string|min:8|confirmed',
+        ]);
+
+        [$pharmacie, $user] = DB::transaction(function () use ($data) {
+            $base = Str::slug($data['pharmacie']) ?: 'pharmacie';
+            $slug = $base;
+            for ($i = 2; Pharmacie::where('slug', $slug)->exists(); $i++) {
+                $slug = "{$base}-{$i}";
+            }
+
+            $pharmacie = Pharmacie::create([
+                'slug'      => $slug,
+                'nom'       => trim($data['pharmacie']),
+                'telephone' => $data['telephone'],
+                'quartier'  => $data['quartier'],
+                'adresse'   => $data['adresse'] ?? null,
+                'actif'     => false,
+            ]);
+            $pharmacie->statut = 'en_attente';
+            $pharmacie->save();
+
+            $user = User::create([
+                'name'     => $data['responsable'],
+                'email'    => strtolower(trim($data['email'])),
+                'phone'    => null,
+                'password' => $data['password'],
+            ]);
+            $user->role = 'pharmacien';
+            $user->pharmacie_id = $pharmacie->id;
+            $user->save();
+
+            return [$pharmacie, $user];
+        });
+
+        Activite::enregistrer('inscription.pharmacie', $pharmacie, "Demande d’inscription : {$pharmacie->nom} ({$pharmacie->quartier})", ['email' => $user->email], $user);
 
         return response()->json([
-            'user'  => $user,
-            'token' => $user->createToken('bikis-pro')->plainTextToken,
-        ]);
+            'message' => 'Demande envoyée. L’équipe Bikis va vérifier votre pharmacie et activer votre compte.',
+        ], 201);
+    }
+
+    /** GET /api/parametres/publics — réglages utiles aux pages publiques */
+    public function parametresPublics()
+    {
+        return response()->json(Parametre::liste(publicsSeulement: true));
     }
 
     public function me(Request $request)
     {
-        return $request->user();
+        return $this->versApi($request->user());
     }
 
     public function updateProfile(Request $request)
@@ -101,7 +195,7 @@ class AuthController extends Controller
 
         $user->update($data);
 
-        return $user;
+        return $this->versApi($user);
     }
 
     public function logout(Request $request)
@@ -109,5 +203,31 @@ class AuthController extends Controller
         $request->user()->currentAccessToken()->delete();
 
         return response()->json(['message' => 'Déconnecté']);
+    }
+
+    // ---------------------------------------------------------------------
+
+    private function verifierNonSuspendu(User $user, string $champ): void
+    {
+        if (! $user->actif) {
+            throw ValidationException::withMessages([$champ => ['Ce compte est suspendu. Contactez le support Bikis.']]);
+        }
+    }
+
+    private function ouvrirSession(User $user, string $nomJeton, string $action)
+    {
+        $user->forceFill(['derniere_connexion' => now()])->save();
+        Activite::enregistrer($action, $user, "Connexion de {$user->name}", [], $user);
+
+        return response()->json([
+            'user'  => $this->versApi($user),
+            'token' => $user->createToken($nomJeton)->plainTextToken,
+        ]);
+    }
+
+    /** Utilisateur + autorisations effectives (utile au front de l'administration) */
+    private function versApi(User $user): array
+    {
+        return $user->toArray() + ['permissions_effectives' => $user->permissionsEffectives()];
     }
 }

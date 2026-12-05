@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pro;
 
 use App\Http\Controllers\Controller;
+use App\Models\Activite;
 use App\Models\Medicament;
 use App\Models\Stock;
 use Illuminate\Http\Request;
@@ -93,6 +94,9 @@ class StockController extends Controller
             'statut'        => Stock::statutPour($data['quantite']),
         ]);
 
+        Activite::enregistrer('stock.ajoute', $stock->pharmacie, "{$medicament->nom} ajouté au catalogue de {$stock->pharmacie->nom}",
+            ['prix' => $stock->prix_unitaire, 'quantite' => $stock->quantite]);
+
         return response()->json($this->versApi($stock->load('medicament')), 201);
     }
 
@@ -115,7 +119,9 @@ class StockController extends Controller
     /** DELETE /api/pro/stocks/{id} — retire le médicament du catalogue */
     public function destroy(Request $request, int $id)
     {
-        $this->trouver($request, $id)->delete();
+        $stock = $this->trouver($request, $id)->load(['medicament', 'pharmacie']);
+        $stock->delete();
+        Activite::enregistrer('stock.retire', $stock->pharmacie, "{$stock->medicament->nom} retiré du catalogue de {$stock->pharmacie->nom}");
 
         return response()->noContent();
     }

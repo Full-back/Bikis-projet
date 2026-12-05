@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Activite;
 use App\Models\Medicament;
 use App\Models\Ordonnance;
 use App\Models\Pharmacie;
+use App\Models\Parametre;
 use App\Models\Reservation;
 use App\Models\Stock;
 use Illuminate\Http\Request;
@@ -18,7 +20,6 @@ use Illuminate\Validation\ValidationException;
 class ReservationController extends Controller
 {
     /** Durée pour venir récupérer une réservation prête */
-    private const DELAI_RETRAIT_HEURES = 24;
 
     /** GET /api/reservations?filtre=toutes|en-cours|terminees */
     public function index(Request $request)
@@ -112,7 +113,7 @@ class ReservationController extends Controller
                 'statut'        => 'attente',
                 'total'         => collect($lignes)->sum(fn ($l) => $l['prix_unitaire'] * $l['quantite']),
                 'code_retrait'  => Reservation::genererCode(),
-                'delai_retrait' => now()->addHours(self::DELAI_RETRAIT_HEURES),
+                'delai_retrait' => now()->addHours((int) Parametre::get('delai_retrait_heures')),
             ]);
             $reservation->lignes()->createMany($lignes);
             $reservation->historique()->create(['statut' => 'attente', 'date' => now()]);
@@ -120,7 +121,11 @@ class ReservationController extends Controller
             return $reservation;
         });
 
-        return response()->json($reservation->load(['pharmacie', 'lignes', 'historique'])->versApi(), 201);
+        $reservation->load(['pharmacie', 'lignes', 'historique']);
+        Activite::enregistrer('reservation.creee', $reservation,
+            "Réservation N° {$reservation->id} chez {$pharmacie->nom} (" . number_format($reservation->total, 0, ',', ' ') . ' FCFA)');
+
+        return response()->json($reservation->versApi(), 201);
     }
 
     /** POST /api/reservations/{id}/annuler  (possible seulement avant "prête") */
@@ -155,7 +160,7 @@ class ReservationController extends Controller
         $reservation->changerStatut($suivant);
         if ($suivant === 'prete') {
             // Le délai de retrait commence quand la commande est prête
-            $reservation->update(['delai_retrait' => now()->addHours(self::DELAI_RETRAIT_HEURES)]);
+            $reservation->update(['delai_retrait' => now()->addHours((int) Parametre::get('delai_retrait_heures'))]);
         }
 
         return response()->json($reservation->fresh(['pharmacie', 'lignes', 'historique'])->versApi());

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Medicament;
+use App\Models\Parametre;
 use App\Models\Pharmacie;
 use App\Services\ClaudeReader;
 use App\Services\MedicamentMatcher;
@@ -79,7 +80,8 @@ class OrdonnanceController extends Controller
 
         // Pas de clé API Anthropic valide configurée : on ne tente même pas l'appel.
         // Le frontend bascule alors sur la lecture gratuite (Tesseract).
-        if (! str_starts_with((string) config('services.anthropic.key'), 'sk-ant-')) {
+        // Idem si l'administrateur a désactivé la lecture IA dans les paramètres.
+        if (! Parametre::get('scan_ia_actif') || ! str_starts_with((string) config('services.anthropic.key'), 'sk-ant-')) {
             return response()->json([
                 'code'    => 'ia_indisponible',
                 'message' => 'Lecture par IA non configurée.',

@@ -14,17 +14,51 @@ class Pharmacie extends Model
         'latitude', 'longitude', 'heure_ouverture', 'heure_fermeture',
         'est_de_garde', 'actif',
     ];
+    // "statut", "motif_suspension", "validee_le" : modifiés seulement par l'administrateur (changerStatut)
 
     protected $casts = [
         'latitude' => 'float',
         'longitude' => 'float',
         'est_de_garde' => 'boolean',
         'actif' => 'boolean',
+        'validee_le' => 'datetime',
     ];
+
+    public const STATUTS = ['en_attente' => 'En attente de validation', 'active' => 'Active', 'suspendue' => 'Suspendue'];
 
     public function stocks(): HasMany
     {
         return $this->hasMany(Stock::class);
+    }
+
+    public function comptes(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class);
+    }
+
+    /**
+     * Change le statut (admin). "actif" suit toujours le statut :
+     * seule une pharmacie "active" apparaît aux clients.
+     */
+    public function changerStatut(string $statut, ?string $motif = null): void
+    {
+        $this->statut = $statut;
+        $this->actif = $statut === 'active';
+        $this->motif_suspension = $statut === 'suspendue' ? $motif : null;
+        if ($statut === 'active' && ! $this->validee_le) {
+            $this->validee_le = now();
+        }
+        $this->save();
+
+        // Suspendue : ses comptes sont déconnectés immédiatement
+        if ($statut === 'suspendue') {
+            $this->comptes->each->deconnecterPartout();
+        }
     }
 
     /**

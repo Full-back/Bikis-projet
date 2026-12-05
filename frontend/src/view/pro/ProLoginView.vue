@@ -79,7 +79,7 @@ onMounted(async () => {
 
         <button type="submit" class="submit" :disabled="chargement">{{ chargement ? 'Connexion…' : 'Se connecter' }}</button>
 
-        <p class="help">Pas encore de compte ? Contactez l’équipe Bikis pour rejoindre le réseau des pharmacies partenaires.</p>
+        <p class="help">Pas encore de compte ? <RouterLink :to="{ name: 'pro-inscription' }">Inscrire ma pharmacie</RouterLink> — l’équipe Bikis valide chaque demande.</p>
       </form>
     </section>
   </main>

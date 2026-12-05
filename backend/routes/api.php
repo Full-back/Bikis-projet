@@ -9,6 +9,7 @@ use App\Http\Controllers\OrdonnanceController;
 use App\Http\Controllers\OrdonnanceHistoriqueController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\Pro;
+use App\Http\Controllers\Admin;
 
 Route::get('/ping',fn ()=>'Bikis API OK');
 // Limite les essais de mot de passe (10 / minute)
@@ -16,6 +17,12 @@ Route::post('/register', [AuthController::class, 'register'])->middleware('throt
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 // Connexion séparée de l'espace pharmacie (pharmaciens uniquement)
 Route::post('/pro/login', [AuthController::class, 'loginPro'])->middleware('throttle:10,1');
+// Une pharmacie demande un compte (validé ensuite par un administrateur)
+Route::post('/pro/inscription', [AuthController::class, 'inscriptionPharmacie'])->middleware('throttle:5,60');
+// Connexion séparée de l'administration
+Route::post('/admin/login', [AuthController::class, 'loginAdmin'])->middleware('throttle:5,1');
+// Réglages publics (téléphone du support, inscriptions ouvertes)
+Route::get('/parametres/publics', [AuthController::class, 'parametresPublics']);
 
 // Recherche publique de médicaments (limitée à 60 requêtes / minute)
 Route::get('/medicaments/recherche', [MedicamentController::class, 'recherche'])->middleware('throttle:60,1');
@@ -81,6 +88,33 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/reservations/{id}/refuser', [Pro\ReservationController::class, 'refuser'])->whereNumber('id');
         Route::post('/reservations/{id}/prete', [Pro\ReservationController::class, 'prete'])->whereNumber('id');
         Route::post('/reservations/{id}/recuperee', [Pro\ReservationController::class, 'recuperee'])->whereNumber('id');
+    });
+
+    // ---------------- Administration (chaque groupe exige son autorisation) ----------------
+    Route::middleware(['admin', 'throttle:120,1'])->prefix('admin')->group(function () {
+        Route::middleware('admin:pharmacies')->group(function () {
+            Route::get('/pharmacies', [Admin\PharmacieController::class, 'index']);
+            Route::get('/pharmacies/{id}', [Admin\PharmacieController::class, 'show'])->whereNumber('id');
+            Route::post('/pharmacies/{id}/activer', [Admin\PharmacieController::class, 'activer'])->whereNumber('id');
+            Route::post('/pharmacies/{id}/suspendre', [Admin\PharmacieController::class, 'suspendre'])->whereNumber('id');
+            Route::post('/pharmacies/{id}/reactiver', [Admin\PharmacieController::class, 'reactiver'])->whereNumber('id');
+        });
+        Route::middleware('admin:utilisateurs')->group(function () {
+            Route::get('/utilisateurs', [Admin\UtilisateurController::class, 'index']);
+            Route::get('/utilisateurs/{id}', [Admin\UtilisateurController::class, 'show'])->whereNumber('id');
+            Route::post('/utilisateurs/{id}/suspendre', [Admin\UtilisateurController::class, 'suspendre'])->whereNumber('id');
+            Route::post('/utilisateurs/{id}/reactiver', [Admin\UtilisateurController::class, 'reactiver'])->whereNumber('id');
+        });
+        Route::middleware('admin:roles')->group(function () {
+            Route::get('/roles', [Admin\UtilisateurController::class, 'roles']);
+            Route::put('/utilisateurs/{id}/role', [Admin\UtilisateurController::class, 'changerRole'])->whereNumber('id');
+        });
+        Route::get('/activites', [Admin\ActiviteController::class, 'index'])->middleware('admin:activites');
+        Route::get('/statistiques', [Admin\StatistiqueController::class, 'index'])->middleware('admin:statistiques');
+        Route::middleware('admin:parametres')->group(function () {
+            Route::get('/parametres', [Admin\ParametreController::class, 'index']);
+            Route::put('/parametres', [Admin\ParametreController::class, 'update']);
+        });
     });
 });
 

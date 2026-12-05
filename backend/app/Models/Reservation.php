@@ -71,6 +71,11 @@ class Reservation extends Model
         }
         $this->save();
         $this->historique()->create(['statut' => $statut, 'date' => now()]);
+
+        $libelles = ['acceptee' => 'acceptée', 'refusee' => 'refusée', 'prete' => 'prête', 'recuperee' => 'récupérée', 'annulee' => 'annulée', 'expiree' => 'expirée'];
+        Activite::enregistrer("reservation.{$statut}", $this,
+            "Réservation N° {$this->id} " . ($libelles[$statut] ?? $statut) . ' (' . ($this->pharmacie?->nom ?? 'pharmacie') . ')',
+            $motif ? ['motif' => $motif] : []);
     }
 
     /** Code de retrait unique de 6 caractères (sans 0/O ni 1/I pour éviter les confusions) */

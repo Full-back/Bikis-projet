@@ -13,6 +13,10 @@ export const useAuthStore = defineStore('auth', {
     isAuthenticated: (state) => !!state.token,
     // Compte rattaché à une pharmacie (accès à l'espace /pro)
     isPharmacien: (state) => state.user?.role === 'pharmacien' && !!state.user?.pharmacie_id,
+    // Administrateur actif (accès à l'espace /admin)
+    isAdmin: (state) => state.user?.role === 'admin' && state.user?.actif !== false,
+    // aPermission('pharmacies') : le serveur vérifie de toute façon, ceci ne sert qu'à l'affichage
+    aPermission: (state) => (permission) => (state.user?.permissions_effectives ?? []).includes(permission),
   },
 
   actions: {
@@ -36,6 +40,12 @@ export const useAuthStore = defineStore('auth', {
     // Connexion de l'espace pharmacie (refusée par le serveur pour un compte client)
     async loginPro(email, password) {
       const { data } = await api.post('/pro/login', { email, password })
+      this._setSession(data)
+    },
+
+    // Connexion de l'administration (refusée par le serveur pour tout autre compte)
+    async loginAdmin(email, password) {
+      const { data } = await api.post('/admin/login', { email, password })
       this._setSession(data)
     },
 

@@ -13,7 +13,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // Routes /api/pro/* : comptes pharmaciens uniquement
-        $middleware->alias(['pharmacien' => \App\Http\Middleware\EstPharmacien::class]);
+        $middleware->alias([
+            'pharmacien' => \App\Http\Middleware\EstPharmacien::class,
+            'admin'      => \App\Http\Middleware\EstAdmin::class, // 'admin:pharmacies' vérifie une autorisation
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

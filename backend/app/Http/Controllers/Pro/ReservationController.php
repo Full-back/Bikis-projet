@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pro;
 
 use App\Http\Controllers\Controller;
+use App\Models\Parametre;
 use App\Models\Reservation;
 use App\Models\Stock;
 use Illuminate\Http\Request;
@@ -15,7 +16,6 @@ use Illuminate\Support\Facades\DB;
  */
 class ReservationController extends Controller
 {
-    private const DELAI_RETRAIT_HEURES = 24;
 
     /** Motifs de refus proposés (le client les voit) */
     public const MOTIFS_REFUS = [
@@ -97,7 +97,7 @@ class ReservationController extends Controller
 
         DB::transaction(function () use ($reservation) {
             $reservation->changerStatut('prete');
-            $reservation->update(['delai_retrait' => now()->addHours(self::DELAI_RETRAIT_HEURES)]);
+            $reservation->update(['delai_retrait' => now()->addHours((int) Parametre::get('delai_retrait_heures'))]);
         });
 
         return response()->json($this->versApi($reservation->fresh(['user:id,name,phone', 'lignes', 'historique'])));

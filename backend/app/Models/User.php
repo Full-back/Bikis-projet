@@ -28,6 +28,12 @@ class User extends Authenticatable
         'password',
     ];
 
+    /** Valeurs par défaut en mémoire (identiques à la base) : un compte neuf est actif et client */
+    protected $attributes = [
+        'actif' => true,
+        'role'  => 'client',
+    ];
+
     /**
      * The attributes that should be hidden for serialization.
      *
@@ -49,11 +55,30 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'date_naissance' => 'date',
+            'actif' => 'boolean',
+            'permissions' => 'array',
+            'derniere_connexion' => 'datetime',
         ];
     }
 
-    // "role" et "pharmacie_id" ne sont PAS dans $fillable : impossible de devenir
-    // pharmacien en s'inscrivant ou en modifiant son profil.
+    // "role", "pharmacie_id", "actif" et "permissions" ne sont PAS dans $fillable :
+    // impossible de changer de rôle en s'inscrivant ou en modifiant son profil.
+
+    public const ROLES = [
+        'client'     => 'Client',
+        'pharmacien' => 'Pharmacien',
+        'admin'      => 'Administrateur',
+    ];
+
+    /** Autorisations attribuables à un administrateur ("*" = toutes, super-administrateur) */
+    public const PERMISSIONS = [
+        'pharmacies'   => 'Gérer les pharmacies (activer, suspendre, superviser)',
+        'utilisateurs' => 'Gérer les utilisateurs (suspendre, réactiver)',
+        'roles'        => 'Gérer les rôles et les autorisations',
+        'activites'    => 'Consulter les activités de la plateforme',
+        'statistiques' => 'Consulter les statistiques',
+        'parametres'   => 'Gérer les paramètres généraux',
+    ];
 
     public function pharmacie(): BelongsTo
     {
@@ -63,5 +88,37 @@ class User extends Authenticatable
     public function estPharmacien(): bool
     {
         return $this->role === 'pharmacien' && $this->pharmacie_id !== null;
+    }
+
+    public function estAdmin(): bool
+    {
+        return $this->role === 'admin' && $this->actif;
+    }
+
+    public function estSuperAdmin(): bool
+    {
+        return $this->estAdmin() && in_array('*', $this->permissions ?? [], true);
+    }
+
+    public function aPermission(string $permission): bool
+    {
+        return $this->estAdmin()
+            && (in_array('*', $this->permissions ?? [], true) || in_array($permission, $this->permissions ?? [], true));
+    }
+
+    /** Liste effective des autorisations (pour le front) */
+    public function permissionsEffectives(): array
+    {
+        if (! $this->estAdmin()) {
+            return [];
+        }
+
+        return $this->estSuperAdmin() ? array_keys(self::PERMISSIONS) : array_values(array_intersect($this->permissions ?? [], array_keys(self::PERMISSIONS)));
+    }
+
+    /** Déconnecte le compte partout (supprime tous ses jetons) */
+    public function deconnecterPartout(): void
+    {
+        $this->tokens()->delete();
     }
 }
