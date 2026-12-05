@@ -98,9 +98,25 @@ class UtilisateurController extends Controller
         $this->interdireSurSoiMeme($request, $user, 'modifier votre propre rôle');
 
         // Seul un super-administrateur peut créer ou modifier un super-administrateur
+        $acteur = $request->user();
         $veutSuper = in_array('*', $data['permissions'] ?? [], true);
-        if (($veutSuper || $user->estSuperAdmin()) && ! $request->user()->estSuperAdmin()) {
+        if (($veutSuper || $user->estSuperAdmin()) && ! $acteur->estSuperAdmin()) {
             return response()->json(['message' => 'Seul un super-administrateur peut gérer un super-administrateur.'], 403);
+        }
+
+        // Un administrateur "simple" ne peut pas donner plus de droits qu'il n'en a (sinon "Rôles" = tous les droits)
+        if (! $acteur->estSuperAdmin()) {
+            if ($user->role === 'admin') {
+                return response()->json(['message' => 'Seul un super-administrateur peut modifier un autre administrateur.'], 403);
+            }
+            $horsDroits = array_diff($data['permissions'] ?? [], $acteur->permissionsEffectives());
+            if ($data['role'] === 'admin' && $horsDroits) {
+                return response()->json(['message' => 'Vous ne pouvez accorder que les autorisations que vous possédez vous-même.'], 403);
+            }
+            // Rattacher un compte à une pharmacie donne accès aux patients de cette pharmacie
+            if (($data['role'] === 'pharmacien' || $user->role === 'pharmacien') && ! $acteur->aPermission('pharmacies')) {
+                return response()->json(['message' => 'L’autorisation « Pharmacies » est nécessaire pour gérer les comptes pharmaciens.'], 403);
+            }
         }
 
         $avant = ['role' => $user->role, 'pharmacie' => $user->pharmacie_id, 'permissions' => $user->permissions];
@@ -149,7 +165,7 @@ class UtilisateurController extends Controller
 
     private function protegerSuperAdmin(Request $request, User $user): void
     {
-        abort_if($user->estSuperAdmin() && ! $request->user()->estSuperAdmin(), 403, 'Seul un super-administrateur peut suspendre un super-administrateur.');
+        abort_if($user->role === 'admin' && ! $request->user()->estSuperAdmin(), 403, 'Seul un super-administrateur peut suspendre un administrateur.');
     }
 
     private function versApi(User $u): array

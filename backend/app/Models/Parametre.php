@@ -38,6 +38,10 @@ class Parametre extends Model
             'type' => 'bool', 'defaut' => true, 'regles' => 'boolean', 'public' => false,
             'label' => 'Lecture d’ordonnance par IA', 'aide' => 'Désactivée : l’application utilise la lecture simple (gratuite) sur le téléphone.',
         ],
+        'scan_ia_plafond_jour' => [
+            'type' => 'int', 'defaut' => 200, 'regles' => 'integer|min:0|max:100000', 'public' => false,
+            'label' => 'Lectures IA par jour (maximum)', 'aide' => 'Tous comptes confondus. Au-delà, lecture simple gratuite : protège la facture de l’API.',
+        ],
         'telephone_support' => [
             'type' => 'string', 'defaut' => '', 'regles' => 'nullable|string|max:30', 'public' => true,
             'label' => 'Téléphone du support', 'aide' => 'Affiché aux pharmacies (inscription, compte suspendu).',

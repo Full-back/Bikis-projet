@@ -3,6 +3,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BottomNav from '../components/common/BottomNav.vue'
 import BanniereInstallation from '../components/BanniereInstallation.vue'
+import ChangerMotDePasse from '../components/ChangerMotDePasse.vue'
 import { useAuthStore } from '../stores/authStore'
 import { getOrdonnances } from '../services/ordonnancesService'
 import { useReservationsStore } from '../stores/reservationsStore'
@@ -86,6 +87,7 @@ async function saveProfile() {
         </form>
       </section>
       <p v-if="profileMessage" class="profile-message" role="status">{{ profileMessage }}</p>
+      <ChangerMotDePasse />
       <section class="surface settings">
         <button class="setting-link" type="button" @click="router.push({ name: 'profile-ordonnances' })"><span><strong>Mes ordonnances</strong><small>Historique de vos ordonnances</small></span><span v-if="ongoingPrescriptionCount" class="setting-pill">{{ ongoingPrescriptionCount }} en cours</span><b>›</b></button>
         <button class="setting-link" type="button" @click="router.push({ name: 'reminder' })"><span><strong>Rappels de prise</strong><small>Vos traitements et heures de prise</small></span><b>›</b></button>

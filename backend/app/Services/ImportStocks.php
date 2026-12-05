@@ -121,6 +121,28 @@ class ImportStocks
     // ------------------------------------------------------------------ lecture
 
     /** @return array{0: array<int,string>, 1: array<int, array>} en-tête + lignes indexées par leur numéro dans le fichier */
+    /**
+     * Un .xlsx / .ods est une archive zip : un fichier de quelques Ko peut se décompresser
+     * en plusieurs Go et saturer le serveur. On additionne les tailles décompressées annoncées.
+     */
+    private function refuserBombeZip(string $chemin): void
+    {
+        $zip = new \ZipArchive();
+        if ($zip->open($chemin) !== true) {
+            throw ValidationException::withMessages(['fichier' => 'Fichier illisible ou endommagé.']);
+        }
+        $total = 0;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $total += (int) ($zip->statIndex($i)['size'] ?? 0);
+        }
+        $nb = $zip->numFiles;
+        $zip->close();
+
+        if ($total > 50 * 1024 * 1024 || $nb > 1000) {
+            throw ValidationException::withMessages(['fichier' => 'Fichier trop volumineux une fois ouvert (50 Mo maximum).']);
+        }
+    }
+
     private function lire(UploadedFile $fichier): array
     {
         $extension = strtolower($fichier->getClientOriginalExtension());
@@ -132,6 +154,9 @@ class ImportStocks
             'csv', 'txt'  => $this->lecteurCsv($chemin),
             default       => throw ValidationException::withMessages(['fichier' => 'Format non pris en charge : utilisez un fichier Excel (.xlsx), .csv ou .ods.']),
         };
+        if (in_array($extension, ['xlsx', 'ods'], true)) {
+            $this->refuserBombeZip($chemin);
+        }
 
         $entete = null;
         $lignes = [];

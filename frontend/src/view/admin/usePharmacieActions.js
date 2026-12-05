@@ -37,7 +37,11 @@ export function usePharmacieActions(apresAction) {
     }
   }
 
-  const activer = (p) => executer(p, () => activerPharmacie(p.id), `${p.nom} est activée : elle peut se connecter à Bikis Pro.`)
+  // N'importe qui peut s'inscrire au nom d'une pharmacie : vérification humaine avant activation
+  const activer = (p) => {
+    const ok = window.confirm(`Activer « ${p.nom} » ?\n\nAvant d’activer, appelez la pharmacie au ${p.telephone || 'numéro connu'} pour confirmer que cette demande vient bien d’elle (et non d’un imposteur).`)
+    if (ok) return executer(p, () => activerPharmacie(p.id), `${p.nom} est activée : elle peut se connecter à Bikis Pro.`)
+  }
   const reactiver = (p) => executer(p, () => reactiverPharmacie(p.id), `${p.nom} est réactivée.`)
 
   function ouvrirSuspension(p) { fenetre.value = p; motif.value = '' }

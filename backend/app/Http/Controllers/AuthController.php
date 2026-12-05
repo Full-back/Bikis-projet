@@ -22,6 +22,10 @@ class AuthController extends Controller
             'phone'          => 'nullable|required_without:email|string|unique:users,phone',
             'date_naissance' => 'nullable|date|before:today',
             'password'       => 'required|string|min:8|confirmed',
+        ], [
+            // Message neutre : ne confirme pas à un inconnu qu'un compte existe avec cet email
+            'email.unique' => 'Inscription impossible avec cet email. Déjà inscrit ? Connectez-vous.',
+            'phone.unique' => 'Inscription impossible avec ce numéro. Déjà inscrit ? Connectez-vous.',
         ]);
 
         $user = User::create($data);
@@ -198,6 +202,32 @@ class AuthController extends Controller
         return $this->versApi($user);
     }
 
+    /**
+     * PUT /api/me/password  { actuel, password, password_confirmation }
+     * Les autres sessions sont fermées ; celle en cours reste ouverte.
+     */
+    public function changerMotDePasse(Request $request)
+    {
+        $user = $request->user();
+        $minimum = $user->role === 'admin' ? 10 : 8;
+
+        $data = $request->validate([
+            'actuel'   => 'required|string',
+            'password' => "required|string|min:{$minimum}|max:128|confirmed|different:actuel",
+        ]);
+
+        if (! Hash::check($data['actuel'], $user->password)) {
+            throw ValidationException::withMessages(['actuel' => ['Mot de passe actuel incorrect.']]);
+        }
+
+        $user->password = $data['password'];
+        $user->save();
+        $user->tokens()->where('id', '!=', $user->currentAccessToken()->id)->delete();
+        Activite::enregistrer('compte.mot_de_passe', $user, "Mot de passe changé : {$user->name}", [], $user);
+
+        return response()->json(['message' => 'Mot de passe modifié. Vos autres appareils ont été déconnectés.']);
+    }
+
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();
@@ -221,7 +251,8 @@ class AuthController extends Controller
 
         return response()->json([
             'user'  => $this->versApi($user),
-            'token' => $user->createToken($nomJeton)->plainTextToken,
+            // Administration : session courte (8 h) ; sinon la durée par défaut de config/sanctum.php
+            'token' => $user->createToken($nomJeton, ['*'], $nomJeton === 'bikis-admin' ? now()->addHours(8) : null)->plainTextToken,
         ]);
     }
 

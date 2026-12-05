@@ -3,6 +3,7 @@ import { inject, onMounted, reactive, ref } from 'vue'
 import { getOfficine, majOfficine } from '../../services/proService'
 import { useAuthStore } from '../../stores/authStore'
 import ProNotifications from './ProNotifications.vue'
+import ChangerMotDePasse from '../../components/ChangerMotDePasse.vue'
 
 const auth = useAuthStore()
 const { officine } = inject('pro')
@@ -163,6 +164,7 @@ onMounted(() => {
 
       <div class="colonne">
       <ProNotifications />
+      <ChangerMotDePasse />
       <form class="pro-card form" @submit.prevent="enregistrerProfil">
         <h2>Mon compte</h2>
         <p v-if="erreurProfil" class="pro-error" role="alert">{{ erreurProfil }}</p>

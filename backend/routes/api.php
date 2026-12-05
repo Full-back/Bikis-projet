@@ -13,7 +13,7 @@ use App\Http\Controllers\Admin;
 
 Route::get('/ping',fn ()=>'Bikis API OK');
 // Limite les essais de mot de passe (10 / minute)
-Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,60');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 // Connexion séparée de l'espace pharmacie (pharmaciens uniquement)
 Route::post('/pro/login', [AuthController::class, 'loginPro'])->middleware('throttle:10,1');
@@ -48,6 +48,7 @@ Route::middleware('throttle:30,1')->prefix('ordonnances')->group(function () {
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::put('/me', [AuthController::class, 'updateProfile']);
+    Route::put('/me/password', [AuthController::class, 'changerMotDePasse'])->middleware('throttle:5,10');
     Route::post('/logout', [AuthController::class, 'logout']);
 
     // Lecture d'ordonnance par Claude : payant, donc réservé aux comptes

@@ -8,6 +8,7 @@ use App\Models\Pharmacie;
 use App\Services\ClaudeReader;
 use App\Services\MedicamentMatcher;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class OrdonnanceController extends Controller
@@ -85,6 +86,17 @@ class OrdonnanceController extends Controller
             return response()->json([
                 'code'    => 'ia_indisponible',
                 'message' => 'Lecture par IA non configurée.',
+            ], 503);
+        }
+
+        // Plafond quotidien GLOBAL (tous comptes confondus) : créer beaucoup de comptes
+        // ne permet pas de faire exploser la facture de l'API. Au-delà : lecture gratuite.
+        $cle = 'scan_ia_compteur_' . now()->format('Y-m-d');
+        Cache::add($cle, 0, now()->endOfDay());
+        if (Cache::increment($cle) > (int) Parametre::get('scan_ia_plafond_jour')) {
+            return response()->json([
+                'code'    => 'ia_indisponible',
+                'message' => 'Quota de lecture IA du jour atteint.',
             ], 503);
         }
 

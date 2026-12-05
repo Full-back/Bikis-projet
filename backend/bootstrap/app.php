@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'pharmacien' => \App\Http\Middleware\EstPharmacien::class,
             'admin'      => \App\Http\Middleware\EstAdmin::class, // 'admin:pharmacies' vérifie une autorisation
         ]);
+        // En-têtes de sécurité sur toutes les réponses (API et web)
+        $middleware->append(\App\Http\Middleware\EnTetesSecurite::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

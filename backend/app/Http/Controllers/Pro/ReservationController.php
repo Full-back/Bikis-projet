@@ -119,7 +119,12 @@ class ReservationController extends Controller
             return response()->json(['message' => 'Code de retrait incorrect.'], 422);
         }
 
-        DB::transaction(function () use ($reservation) {
+        // Verrou sur la réservation : deux clics simultanés ne décrémentent pas le stock deux fois
+        $ok = DB::transaction(function () use ($reservation) {
+            $verrouillee = Reservation::whereKey($reservation->id)->lockForUpdate()->first();
+            if (! $verrouillee->peutPasserA('recuperee')) {
+                return false;
+            }
             foreach ($reservation->lignes as $ligne) {
                 $stock = Stock::where('pharmacie_id', $reservation->pharmacie_id)
                     ->where('medicament_id', $ligne->medicament_id)
@@ -131,8 +136,13 @@ class ReservationController extends Controller
                     $stock->save();
                 }
             }
-            $reservation->changerStatut('recuperee');
+            $verrouillee->changerStatut('recuperee');
+
+            return true;
         });
+        if (! $ok) {
+            return $this->transitionImpossible($reservation->fresh());
+        }
 
         return response()->json($this->versApi($reservation->fresh(['user:id,name,phone', 'lignes', 'historique'])));
     }
@@ -152,10 +162,19 @@ class ReservationController extends Controller
 
     private function transition(Reservation $reservation, string $statut, ?string $motif = null)
     {
-        if (! $reservation->peutPasserA($statut)) {
-            return $this->transitionImpossible($reservation);
+        // Relecture verrouillée : évite qu'une demande soit acceptée ET refusée en même temps
+        $ok = DB::transaction(function () use ($reservation, $statut, $motif) {
+            $verrouillee = Reservation::whereKey($reservation->id)->lockForUpdate()->first();
+            if (! $verrouillee->peutPasserA($statut)) {
+                return false;
+            }
+            $verrouillee->changerStatut($statut, $motif);
+
+            return true;
+        });
+        if (! $ok) {
+            return $this->transitionImpossible($reservation->fresh());
         }
-        $reservation->changerStatut($statut, $motif);
 
         return response()->json($this->versApi($reservation->fresh(['user:id,name,phone', 'lignes', 'historique'])));
     }
