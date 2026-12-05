@@ -73,6 +73,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware(['pharmacien', 'throttle:120,1'])->prefix('pro')->group(function () {
         Route::get('/tableau-de-bord', [Pro\OfficineController::class, 'tableauDeBord']);
         Route::get('/statistiques', [Pro\OfficineController::class, 'statistiques']);
+
+        // Notifications push de cet appareil
+        Route::get('/push', [Pro\PushController::class, 'etat']);
+        Route::post('/push', [Pro\PushController::class, 'abonner'])->middleware('throttle:20,60');
+        Route::delete('/push', [Pro\PushController::class, 'desabonner']);
+        Route::post('/push/test', [Pro\PushController::class, 'test'])->middleware('throttle:5,1');
         Route::get('/officine', [Pro\OfficineController::class, 'show']);
         Route::put('/officine', [Pro\OfficineController::class, 'update']);
 

@@ -2,6 +2,7 @@
 import { inject, onMounted, reactive, ref } from 'vue'
 import { getOfficine, majOfficine } from '../../services/proService'
 import { useAuthStore } from '../../stores/authStore'
+import ProNotifications from './ProNotifications.vue'
 
 const auth = useAuthStore()
 const { officine } = inject('pro')
@@ -160,6 +161,8 @@ onMounted(() => {
         <button type="submit" class="pro-btn" :disabled="occupe">{{ occupe ? 'Enregistrement…' : 'Enregistrer' }}</button>
       </form>
 
+      <div class="colonne">
+      <ProNotifications />
       <form class="pro-card form" @submit.prevent="enregistrerProfil">
         <h2>Mon compte</h2>
         <p v-if="erreurProfil" class="pro-error" role="alert">{{ erreurProfil }}</p>
@@ -169,12 +172,14 @@ onMounted(() => {
         <label class="pro-label">Téléphone<input v-model="profil.phone" class="pro-input" type="tel" /></label>
         <button type="submit" class="pro-btn pro-btn--ghost">Enregistrer le profil</button>
       </form>
+      </div>
     </div>
   </section>
 </template>
 
 <style scoped>
 .layout { display: grid; gap: 16px; }
+.colonne { display: grid; gap: 16px; align-content: start; }
 .form { display: grid; gap: 14px; align-content: start; }
 .form fieldset { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; }
 .form legend { margin-bottom: 8px; color: var(--color-text); font-size: 14px; font-weight: 800; }

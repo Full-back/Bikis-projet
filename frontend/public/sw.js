@@ -1,9 +1,11 @@
 // Changer la version vide l'ancien cache chez tous les utilisateurs
-const CACHE_NAME = 'bikis-shell-v2'
+const CACHE_NAME = 'bikis-shell-v3'
+// Serveur de développement Vite : pas de cache (sinon le code modifié ne se recharge plus)
+const DEV = self.location.port === '5173'
 const APP_SHELL = ['/', '/manifest.json', '/images/bikis-logo-192x192.png', '/images/bikis-logo-512x512.png']
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)))
+  if (!DEV) event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)))
   self.skipWaiting()
 })
 
@@ -22,7 +24,7 @@ self.addEventListener('fetch', (event) => {
 
   // On ne touche pas : POST, autres domaines (API Laravel) et appels /api.
   // Les stocks et réservations doivent toujours venir du serveur (temps réel).
-  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api')) return
+  if (DEV || request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api')) return
 
   // Pages : réseau d'abord, page en cache si pas de connexion
   if (request.mode === 'navigate') {
@@ -40,4 +42,38 @@ self.addEventListener('fetch', (event) => {
       return response
     })),
   )
+})
+
+// ---------------- Notifications push ----------------
+// Message envoyé par le serveur : { titre, corps, url, tag, icone }
+self.addEventListener('push', (event) => {
+  let message = {}
+  try { message = event.data ? event.data.json() : {} } catch { message = { corps: event.data?.text() } }
+
+  event.waitUntil(self.registration.showNotification(message.titre || 'Bikis', {
+    body: message.corps || '',
+    icon: message.icone || '/images/bikis-logo-192x192.png',
+    badge: '/images/bikis-logo-192x192.png',
+    tag: message.tag,            // remplace une notification identique au lieu d'empiler
+    renotify: !!message.tag,     // ...mais sonne quand même
+    requireInteraction: true,    // reste affichée jusqu'à ce que la pharmacie la voie
+    vibrate: [200, 100, 200],
+    data: { url: message.url || '/pro' },
+  }))
+})
+
+// Clic sur la notification : ouvre la réservation (en réutilisant un onglet Bikis déjà ouvert)
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const cible = new URL(event.notification.data?.url || '/pro', self.location.origin).href
+
+  event.waitUntil((async () => {
+    const onglets = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const onglet = onglets.find((c) => new URL(c.url).origin === self.location.origin)
+    if (onglet) {
+      await onglet.focus()
+      return onglet.navigate(cible).catch(() => self.clients.openWindow(cible))
+    }
+    return self.clients.openWindow(cible)
+  })())
 })

@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/authStore'
 import { getOfficine, getTableauDeBord } from '../../services/proService'
+import { usePushPro } from '../../composables/usePushPro'
 import './pro.css'
 
 const router = useRouter()
@@ -33,7 +34,14 @@ async function rafraichirCompteur() {
   }
 }
 
+// Bandeau "activer les notifications" (masquable pour la session)
+const push = usePushPro()
+const bandeauMasque = ref(sessionStorage.getItem('bikis_push_bandeau') === 'masque')
+function masquerBandeau() { bandeauMasque.value = true; sessionStorage.setItem('bikis_push_bandeau', 'masque') }
+
 async function deconnexion() {
+  // Cet appareil ne doit plus recevoir les alertes de la pharmacie une fois déconnecté
+  if (push.actif.value) await push.desactiver().catch(() => {})
   await auth.logout()
   router.push({ name: 'pro-login' })
 }
@@ -45,6 +53,7 @@ onMounted(async () => {
   try { officine.value = await getOfficine() } catch { /* affiché vide */ }
   rafraichirCompteur()
   minuteur = setInterval(rafraichirCompteur, 30000)
+  push.verifier()
 })
 onBeforeUnmount(() => clearInterval(minuteur))
 </script>
@@ -79,6 +88,12 @@ onBeforeUnmount(() => clearInterval(minuteur))
     </aside>
 
     <main class="pro-main">
+      <div v-if="push.etat.value === 'inactif' && !bandeauMasque" class="bandeau-push" role="region" aria-label="Notifications">
+        <span>🔔 <strong>Ne manquez aucune réservation</strong> : activez les alertes sur cet appareil.</span>
+        <button type="button" class="pro-btn pro-btn--small" :disabled="push.occupe.value" @click="push.activer">Activer</button>
+        <button type="button" class="fermer" aria-label="Masquer ce message" @click="masquerBandeau">✕</button>
+      </div>
+      <p v-if="push.erreur.value && !bandeauMasque" class="pro-error" role="alert">{{ push.erreur.value }}</p>
       <RouterView />
     </main>
   </div>
@@ -101,6 +116,9 @@ onBeforeUnmount(() => clearInterval(minuteur))
 .pro-nav__foot small { color: rgb(255 255 255 / 75%); font-size: 12px; }
 .pro-nav__foot button { min-height: 40px; border: 1px solid rgb(255 255 255 / 40%); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .pro-main { padding: 20px 16px 110px; }
+.bandeau-push { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--color-accent); border-radius: 14px; background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface)); font-size: 14px; }
+.bandeau-push span { flex: 1 1 240px; }
+.bandeau-push .fermer { border: 0; background: none; color: var(--color-text-muted); font-size: 16px; cursor: pointer; }
 
 /* Mobile : marque en haut, onglets en bas */
 @media (max-width: 899px) {

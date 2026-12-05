@@ -9,6 +9,7 @@ use App\Models\Pharmacie;
 use App\Models\Parametre;
 use App\Models\Reservation;
 use App\Models\Stock;
+use App\Services\NotificationPush;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -124,6 +125,9 @@ class ReservationController extends Controller
         $reservation->load(['pharmacie', 'lignes', 'historique']);
         Activite::enregistrer('reservation.creee', $reservation,
             "Réservation N° {$reservation->id} chez {$pharmacie->nom} (" . number_format($reservation->total, 0, ',', ' ') . ' FCFA)');
+
+        // Alerte la pharmacie sur ses appareils, APRÈS avoir répondu au client (il n'attend pas l'envoi)
+        app()->terminating(fn () => NotificationPush::nouvelleReservation($reservation));
 
         return response()->json($reservation->versApi(), 201);
     }

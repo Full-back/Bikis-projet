@@ -40,4 +40,11 @@ return [
         'model' => env('ANTHROPIC_MODEL', 'claude-opus-5-5'),
     ],
 
+    // Notifications push (clés VAPID générées par : php artisan bikis:vapid)
+    'webpush' => [
+        'public'  => env('VAPID_PUBLIC_KEY'),
+        'private' => env('VAPID_PRIVATE_KEY'),
+        'sujet'   => env('VAPID_SUBJECT', 'mailto:support@bikis.cg'),
+    ],
+
 ];
