@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Bikis - Médicaments à Brazzaville",
-  "short_name": "Bikis",
+  "name": "BiKiS",
+  "short_name": "BiKiS",
   "description": "Trouvez vos médicaments, vérifiez le stock des pharmacies de Brazzaville et réservez.",
   "start_url": "/?source=ecran-accueil",
   "scope": "/",

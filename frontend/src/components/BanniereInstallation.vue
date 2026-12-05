@@ -17,7 +17,7 @@ function cliquer() {
   <section v-if="props.toujours ? (mode === 'bouton' || mode === 'ios') : aProposer" class="installation" aria-label="Installer l’application">
     <img src="/images/icon-192.png" alt="" width="44" height="44" />
     <div class="texte">
-      <strong>Installez Bikis</strong>
+      <strong>Installez BiKiS</strong>
       <small>Le logo sur votre écran d’accueil, ouverture en un geste, alertes de réservation.</small>
     </div>
     <div class="actions">
@@ -28,14 +28,14 @@ function cliquer() {
     <!-- iPhone : marche à suivre -->
     <div v-if="aideIos" class="modal" role="dialog" aria-modal="true" aria-labelledby="ios-titre" @click.self="aideIos = false">
       <div class="modal__boite">
-        <h2 id="ios-titre">Ajouter Bikis à l’écran d’accueil</h2>
+        <h2 id="ios-titre">Ajouter BiKiS à l’écran d’accueil</h2>
         <p v-if="!estIosSafari" class="note">Ouvrez d’abord cette page dans <strong>Safari</strong>.</p>
         <ol>
           <li>Touchez le bouton <strong>Partager</strong> <span class="pictogramme" aria-hidden="true">⬆︎</span> en bas de l’écran.</li>
           <li>Faites défiler et choisissez <strong>« Sur l’écran d’accueil »</strong>.</li>
-          <li>Vérifiez le nom <strong>Bikis</strong> puis touchez <strong>Ajouter</strong>.</li>
+          <li>Vérifiez le nom <strong>BiKiS</strong> puis touchez <strong>Ajouter</strong>.</li>
         </ol>
-        <p class="note">Le logo Bikis apparaît alors sur votre écran d’accueil, comme une application.</p>
+        <p class="note">Le logo BiKiS apparaît alors sur votre écran d’accueil, comme une application.</p>
         <button type="button" class="installer" @click="aideIos = false">J’ai compris</button>
       </div>
     </div>
