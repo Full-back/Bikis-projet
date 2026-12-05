@@ -1,15 +1,26 @@
 {
-  "name": "Bikis",
+  "id": "/",
+  "name": "Bikis - Médicaments à Brazzaville",
   "short_name": "Bikis",
-  "description": "Trouvez vos médicaments et pharmacies à Brazzaville.",
-  "start_url": "/",
+  "description": "Trouvez vos médicaments, vérifiez le stock des pharmacies de Brazzaville et réservez.",
+  "start_url": "/?source=ecran-accueil",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#031b14",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
   "theme_color": "#0a2f25",
   "lang": "fr",
+  "dir": "ltr",
+  "categories": ["medical", "health", "shopping"],
   "icons": [
-    { "src": "/images/bikis-logo-192x192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/images/bikis-logo-512x512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/images/bikis-logo-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/images/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/images/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Rechercher un médicament", "short_name": "Rechercher", "url": "/?source=raccourci", "icons": [{ "src": "/images/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Scanner une ordonnance", "short_name": "Scanner", "url": "/scan", "icons": [{ "src": "/images/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Mes réservations", "short_name": "Réservations", "url": "/reservations", "icons": [{ "src": "/images/icon-192.png", "sizes": "192x192" }] }
   ]
 }

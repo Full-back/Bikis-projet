@@ -1,8 +1,8 @@
 // Changer la version vide l'ancien cache chez tous les utilisateurs
-const CACHE_NAME = 'bikis-shell-v3'
+const CACHE_NAME = 'bikis-shell-v4'
 // Serveur de développement Vite : pas de cache (sinon le code modifié ne se recharge plus)
 const DEV = self.location.port === '5173'
-const APP_SHELL = ['/', '/manifest.json', '/images/bikis-logo-192x192.png', '/images/bikis-logo-512x512.png']
+const APP_SHELL = ['/', '/manifest.json', '/images/icon-192.png', '/images/icon-512.png', '/images/icon-maskable-512.png', '/images/apple-touch-icon.png', '/images/bikis-logo-192x192.png']
 
 self.addEventListener('install', (event) => {
   if (!DEV) event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)))

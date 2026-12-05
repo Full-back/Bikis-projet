@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/authStore'
 import { useNotifications } from '../composables/useNotifications'
 import { conseilsSante, conseilDuJour } from '../data/conseilsSante'
 import BottomNav from '../components/common/BottomNav.vue'
+import BanniereInstallation from '../components/BanniereInstallation.vue'
 import pharmacyImage from '../assets/images/image_1.jpg'
 import scanBackground from '../assets/images/image_2.jpg'
 import bikisLogo from '../assets/images/bikis-logo.png'
@@ -105,6 +106,9 @@ function openNotification(notification) {
     </header>
 
     <div class="home__content">
+      <!-- Proposition d'installation (masquée si déjà installée ou "Plus tard") -->
+      <BanniereInstallation />
+
       <!-- 2. Petit texte de présentation -->
       <section class="intro" :style="{ '--intro-image': `url(${pharmacyImage})` }">
         <div class="intro__text">

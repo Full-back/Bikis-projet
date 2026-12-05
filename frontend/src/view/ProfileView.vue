@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BottomNav from '../components/common/BottomNav.vue'
+import BanniereInstallation from '../components/BanniereInstallation.vue'
 import { useAuthStore } from '../stores/authStore'
 import { getOrdonnances } from '../services/ordonnancesService'
 import { useReservationsStore } from '../stores/reservationsStore'
@@ -66,6 +67,7 @@ async function saveProfile() {
   <main class="page">
     <div class="page__content">
       <div class="view-heading"><h1>Mon profil</h1><p>Gérez vos informations personnelles.</p></div>
+      <BanniereInstallation toujours />
       <section class="surface profile-card">
         <div class="profile-avatar">{{ auth.user?.name?.charAt(0) ?? 'E' }}</div>
         <strong>{{ auth.user?.name ?? 'Profil' }}</strong>

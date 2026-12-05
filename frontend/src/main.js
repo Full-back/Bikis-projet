@@ -5,6 +5,7 @@ import App from './App.vue'
 import router from './router/index.js'
 import { useAuthStore } from './stores/authStore'
 import './style.css'
+import './composables/useInstallation' // écoute « installer l'application » dès le démarrage
 
 const app = createApp(App)
 const pinia = createPinia()

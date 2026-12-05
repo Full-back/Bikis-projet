@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/authStore'
 import { getOfficine, getTableauDeBord } from '../../services/proService'
 import { usePushPro } from '../../composables/usePushPro'
+import BanniereInstallation from '../../components/BanniereInstallation.vue'
 import './pro.css'
 
 const router = useRouter()
@@ -94,6 +95,7 @@ onBeforeUnmount(() => clearInterval(minuteur))
         <button type="button" class="fermer" aria-label="Masquer ce message" @click="masquerBandeau">✕</button>
       </div>
       <p v-if="push.erreur.value && !bandeauMasque" class="pro-error" role="alert">{{ push.erreur.value }}</p>
+      <BanniereInstallation v-if="route.name === 'pro-dashboard'" />
       <RouterView />
     </main>
   </div>
