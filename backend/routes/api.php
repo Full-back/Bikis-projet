@@ -72,6 +72,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // ---------------- Espace pharmacie (comptes pharmaciens uniquement) ----------------
     Route::middleware(['pharmacien', 'throttle:120,1'])->prefix('pro')->group(function () {
         Route::get('/tableau-de-bord', [Pro\OfficineController::class, 'tableauDeBord']);
+        Route::get('/statistiques', [Pro\OfficineController::class, 'statistiques']);
         Route::get('/officine', [Pro\OfficineController::class, 'show']);
         Route::put('/officine', [Pro\OfficineController::class, 'update']);
 

@@ -25,7 +25,8 @@ async function appel(promesse, defaut) {
 
 // Tableau de bord & officine
 export const getTableauDeBord = () => appel(api.get('/pro/tableau-de-bord'), 'Impossible de charger le tableau de bord.')
-export const getOfficine = () => appel(api.get('/pro/officine'), 'Impossible de charger votre officine.')
+export const getStatistiquesPro = (jours = 30) => appel(api.get('/pro/statistiques', { params: { jours } }), 'Impossible de charger les statistiques.')
+export const getOfficine =() => appel(api.get('/pro/officine'), 'Impossible de charger votre officine.')
 export const majOfficine = (donnees) => appel(api.put('/pro/officine', donnees), 'Impossible d’enregistrer les informations.')
 
 // Catalogue & stocks

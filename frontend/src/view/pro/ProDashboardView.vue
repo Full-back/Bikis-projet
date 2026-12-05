@@ -3,6 +3,7 @@ import { inject, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getReservationParCode, getReservationsPro, getTableauDeBord } from '../../services/proService'
 import { formatFcfa } from '../../utils/formatFcfa'
+import ProStatistiques from './ProStatistiques.vue'
 
 const router = useRouter()
 const { officine } = inject('pro')
@@ -108,6 +109,8 @@ onMounted(charger)
         </RouterLink>
       </section>
     </div>
+
+    <ProStatistiques />
   </section>
 </template>
 

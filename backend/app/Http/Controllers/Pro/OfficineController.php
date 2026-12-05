@@ -76,6 +76,84 @@ class OfficineController extends Controller
         ]);
     }
 
+    /**
+     * GET /api/pro/statistiques?jours=7|30|90
+     * Activité de la pharmacie sur la période, comparée à la période précédente de même durée.
+     */
+    public function statistiques(Request $request)
+    {
+        $jours = (int) ($request->validate(['jours' => 'nullable|in:7,30,90'])['jours'] ?? 30);
+        $pharmacieId = $request->user()->pharmacie_id;
+        $debut = today()->subDays($jours - 1);          // aujourd'hui inclus
+        $debutPrecedent = $debut->copy()->subDays($jours);
+
+        $reservations = Reservation::where('pharmacie_id', $pharmacieId)
+            ->where('created_at', '>=', $debutPrecedent)
+            ->with(['lignes', 'historique'])
+            ->get();
+        [$actuelles, $precedentes] = $reservations->partition(fn (Reservation $r) => $r->created_at->gte($debut));
+
+        // Indicateurs calculés de la même façon pour les deux périodes (pour la comparaison)
+        $indicateurs = function ($liste) {
+            $recuperees = $liste->where('statut', 'recuperee');
+            $repondues = $liste->filter(fn ($r) => $r->historique->whereIn('statut', ['acceptee', 'refusee'])->isNotEmpty());
+            $acceptees = $liste->filter(fn ($r) => $r->historique->contains('statut', 'acceptee'));
+            // Délai entre la demande et la réponse (acceptée ou refusée), en minutes
+            $delais = $repondues->map(fn ($r) => $r->created_at->diffInMinutes($r->historique->whereIn('statut', ['acceptee', 'refusee'])->first()->date))->filter(fn ($m) => $m >= 0);
+
+            return [
+                'demandes'       => $liste->count(),
+                'chiffreAffaires'=> (int) $recuperees->sum('total'),
+                'recuperees'     => $recuperees->count(),
+                'panierMoyen'    => $recuperees->count() ? (int) round($recuperees->avg('total')) : 0,
+                'tauxAcceptation'=> $repondues->count() ? round($acceptees->count() / $repondues->count() * 100) : null,
+                // Parmi les commandes acceptées et terminées, combien ont été retirées
+                'tauxRetrait'    => ($fin = $acceptees->whereIn('statut', ['recuperee', 'expiree', 'annulee'])->count()) ? round($recuperees->count() / $fin * 100) : null,
+                'delaiReponseMin'=> $delais->count() ? (int) round($delais->median()) : null,
+            ];
+        };
+
+        // Série jour par jour : demandes reçues et chiffre d'affaires des retraits
+        $parJour = collect(range(0, $jours - 1))->map(function ($i) use ($debut, $actuelles) {
+            $jour = $debut->copy()->addDays($i);
+            $duJour = $actuelles->filter(fn ($r) => $r->created_at->isSameDay($jour));
+
+            return [
+                'jour'            => $jour->toDateString(),
+                'demandes'        => $duJour->count(),
+                'chiffreAffaires' => (int) $duJour->where('statut', 'recuperee')->sum('total'),
+            ];
+        });
+
+        // Médicaments les plus vendus (réservations retirées)
+        $vendus = $actuelles->where('statut', 'recuperee')->flatMap->lignes
+            ->groupBy('nom')
+            ->map(fn ($l, $nom) => ['nom' => $nom, 'quantite' => (int) $l->sum('quantite'), 'montant' => (int) $l->sum(fn ($x) => $x->quantite * $x->prix_unitaire)])
+            ->sortByDesc('quantite')->take(5)->values();
+
+        // Ventes manquées : demandes refusées faute de stock (à commander auprès du grossiste)
+        $manques = $actuelles->where('statut', 'refusee')
+            // Le motif peut être suivi de précisions : on compare le début du texte
+            ->filter(fn ($r) => str_starts_with((string) $r->motif_refus, 'Produit en rupture') || str_starts_with((string) $r->motif_refus, 'Quantité insuffisante'))
+            ->flatMap->lignes->groupBy('nom')
+            ->map(fn ($l, $nom) => ['nom' => $nom, 'demandes' => $l->count(), 'montantPerdu' => (int) $l->sum(fn ($x) => $x->quantite * $x->prix_unitaire)])
+            ->sortByDesc('demandes')->take(5)->values();
+
+        // Heures où arrivent les demandes (pour prévoir le personnel)
+        $parHeure = collect(range(0, 23))->map(fn ($h) => ['heure' => $h, 'demandes' => $actuelles->filter(fn ($r) => $r->created_at->hour === $h)->count()]);
+
+        return response()->json([
+            'periode'     => ['jours' => $jours, 'depuis' => $debut->toDateString()],
+            'actuelle'    => $indicateurs($actuelles),
+            'precedente'  => $indicateurs($precedentes),
+            'parJour'     => $parJour,
+            'parStatut'   => $actuelles->countBy('statut'),
+            'plusVendus'  => $vendus,
+            'ventesManquees' => $manques,
+            'parHeure'    => $parHeure,
+        ]);
+    }
+
     private function versApi(Pharmacie $pharmacie): array
     {
         return [
