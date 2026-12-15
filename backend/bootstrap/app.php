@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'pharmacien' => \App\Http\Middleware\EstPharmacien::class,
             'admin'      => \App\Http\Middleware\EstAdmin::class, // 'admin:pharmacies' vérifie une autorisation
         ]);
+        // Derrière le proxy de Render : vraie IP du client (limites de requêtes) et HTTPS reconnu
+        $middleware->trustProxies(at: '*');
         // En-têtes de sécurité sur toutes les réponses (API et web)
         $middleware->append(\App\Http\Middleware\EnTetesSecurite::class);
     })
