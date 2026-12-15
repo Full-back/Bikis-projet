@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { getPharmacies } from '../../services/adminService'
+import { getPharmacies, supprimerPharmacie } from '../../services/adminService'
 import { STATUTS_PHARMACIE, usePharmacieActions } from './usePharmacieActions'
 import SuspensionModal from './SuspensionModal.vue'
 
@@ -34,6 +34,30 @@ function choisir(v) { statut.value = v; charger() }
 function chercher() { clearTimeout(minuteur); minuteur = setTimeout(charger, 300) }
 const total = (v) => (v ? compteurs.value[v] ?? 0 : Object.values(compteurs.value).reduce((s, n) => s + Number(n), 0))
 const date = (iso) => (iso ? new Date(iso).toLocaleDateString('fr-FR') : '—')
+
+// Suppression définitive
+const aSupprimer = ref(null)
+const motifSuppression = ref('')
+const confirmationTexte = ref('')
+const erreurSuppression = ref('')
+function ouvrirSuppression(p) {
+  aSupprimer.value = p
+  motifSuppression.value = ''
+  confirmationTexte.value = ''
+  erreurSuppression.value = ''
+}
+async function confirmerSuppression() {
+  const p = aSupprimer.value
+  erreurSuppression.value = ''
+  if (motifSuppression.value.trim().length < 3) { erreurSuppression.value = 'Indiquez un motif (3 caractères minimum).'; return }
+  enCours.value = p.id
+  try {
+    const rep = await supprimerPharmacie(p.id, motifSuppression.value.trim(), confirmationTexte.value.trim())
+    message.value = rep?.message ?? `La pharmacie ${p.nom} a été supprimée.`
+    aSupprimer.value = null
+    await charger()
+  } catch (e) { erreurSuppression.value = e.message } finally { enCours.value = null }
+}
 
 onMounted(charger)
 </script>
@@ -84,6 +108,7 @@ onMounted(charger)
                 </template>
                 <button v-else-if="p.statut === 'active'" type="button" class="pro-btn pro-btn--small pro-btn--danger" :disabled="enCours === p.id" @click="ouvrirSuspension(p)">Suspendre</button>
                 <button v-else type="button" class="pro-btn pro-btn--small" :disabled="enCours === p.id" @click="reactiver(p)">Réactiver</button>
+                <button type="button" class="pro-btn pro-btn--small pro-btn--danger" :disabled="enCours === p.id" @click="ouvrirSuppression(p)">Supprimer</button>
               </div>
             </td>
           </tr>
@@ -102,6 +127,32 @@ onMounted(charger)
       @fermer="fenetre = null"
       @confirmer="confirmerSuspension"
     />
+
+    <div v-if="aSupprimer" class="pro-modal" role="dialog" aria-modal="true" aria-labelledby="suppr-pharma-titre" @click.self="aSupprimer = null">
+      <form class="pro-modal__box" @submit.prevent="confirmerSuppression">
+        <h2 id="suppr-pharma-titre">Supprimer la pharmacie {{ aSupprimer.nom }} ?</h2>
+        <div class="alerte-suppression">
+          <strong>Action irréversible.</strong>
+          <ul>
+            <li>La pharmacie est supprimée définitivement de la base de données.</li>
+            <li>Son catalogue, toutes ses réservations et ses comptes pharmaciens sont effacés.</li>
+          </ul>
+        </div>
+        <label class="champ">Motif (gardé dans le journal d’activité)
+          <input v-model="motifSuppression" class="pro-input" type="text" maxlength="255" required />
+        </label>
+        <label class="champ">Tapez <strong>SUPPRIMER</strong> pour confirmer
+          <input v-model="confirmationTexte" class="pro-input" type="text" autocomplete="off" required />
+        </label>
+        <p v-if="erreurSuppression" class="pro-error" role="alert">{{ erreurSuppression }}</p>
+        <div class="pro-modal__actions">
+          <button type="button" class="pro-btn pro-btn--ghost" :disabled="enCours === aSupprimer.id" @click="aSupprimer = null">Annuler</button>
+          <button type="submit" class="pro-btn pro-btn--danger" :disabled="enCours === aSupprimer.id || confirmationTexte.trim() !== 'SUPPRIMER'">
+            {{ enCours === aSupprimer.id ? 'Suppression…' : 'Supprimer définitivement' }}
+          </button>
+        </div>
+      </form>
+    </div>
   </section>
 </template>
 
@@ -109,4 +160,8 @@ onMounted(charger)
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 td a { color: var(--color-text); text-decoration: none; }
 td a:hover { color: var(--color-primary); text-decoration: underline; }
+.alerte-suppression { padding: 12px 14px; border: 1px solid rgb(193 80 62 / 35%); border-radius: 12px; background: rgb(193 80 62 / 8%); color: var(--color-text); font-size: 13px; }
+.alerte-suppression strong { color: var(--color-danger); }
+.alerte-suppression ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 18px; }
+.champ { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
 </style>

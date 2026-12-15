@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/authStore'
 import { PAGES_ADMIN } from '../../router'
 import { getPharmacies } from '../../services/adminService'
+import ThemeToggle from '../../components/common/ThemeToggle.vue'
 import '../pro/pro.css'
 import './admin.css'
 
@@ -49,6 +50,7 @@ onMounted(rafraichirCompteur)
           <svg v-if="lien.icon === 'chart'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" stroke-linecap="round" /></svg>
           <svg v-else-if="lien.icon === 'store'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10 5.5 4h13L20 10M4 10v10h16V10M4 10h16" stroke-linejoin="round" /><path d="M12 13v4M10 15h4" stroke-linecap="round" /></svg>
           <svg v-else-if="lien.icon === 'users'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2 .8 3 3 3 6" stroke-linecap="round" /></svg>
+          <svg v-else-if="lien.icon === 'pill'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-45 12 12)" /><path d="m9.5 9.5 5 5" stroke-linecap="round" /></svg>
           <svg v-else-if="lien.icon === 'key'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l2 2M14 9l2 2" stroke-linecap="round" /></svg>
           <svg v-else-if="lien.icon === 'list'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1" stroke-linecap="round" /></svg>
           <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" stroke-linecap="round" /></svg>
@@ -59,6 +61,7 @@ onMounted(rafraichirCompteur)
 
       <div class="pro-nav__foot">
         <small>{{ auth.user?.name }}</small>
+        <ThemeToggle class="theme-pro" />
         <button type="button" @click="deconnexion">Se déconnecter</button>
       </div>
     </aside>
@@ -84,6 +87,7 @@ onMounted(rafraichirCompteur)
 .badge { display: grid; min-width: 20px; height: 20px; margin-left: auto; place-items: center; padding: 0 6px; border-radius: 999px; background: var(--color-accent); color: #1c2420; font-size: 12px; }
 .pro-nav__foot { display: grid; gap: 6px; }
 .pro-nav__foot small { color: rgb(255 255 255 / 70%); font-size: 12px; }
+.pro-nav__foot .theme-pro { justify-self: start; width: 40px; padding: 0; border-radius: 50%; }
 .pro-nav__foot button { min-height: 40px; border: 1px solid rgb(255 255 255 / 40%); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .pro-main { padding: 20px 16px 110px; }
 

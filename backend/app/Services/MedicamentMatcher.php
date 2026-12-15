@@ -117,6 +117,6 @@ class MedicamentMatcher
 
     private function alias(): Collection
     {
-        return $this->alias ??= MedicamentAlias::with('medicament')->get();
+        return $this->alias ??= MedicamentAlias::whereHas('medicament', fn ($m) => $m->valides())->with('medicament')->get();
     }
 }

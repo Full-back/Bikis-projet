@@ -6,6 +6,7 @@ export const PAGES_ADMIN = [
   { name: 'admin-dashboard', label: 'Statistiques', permission: 'statistiques', icon: 'chart' },
   { name: 'admin-pharmacies', label: 'Pharmacies', permission: 'pharmacies', icon: 'store' },
   { name: 'admin-utilisateurs', label: 'Utilisateurs', permission: 'utilisateurs', icon: 'users' },
+  { name: 'admin-medicaments', label: 'Médicaments', permission: 'medicaments', icon: 'pill' },
   { name: 'admin-roles', label: 'Rôles', permission: 'roles', icon: 'key' },
   { name: 'admin-activites', label: 'Activités', permission: 'activites', icon: 'list' },
   { name: 'admin-parametres', label: 'Paramètres', permission: 'parametres', icon: 'gear' },
@@ -14,7 +15,11 @@ export const PAGES_ADMIN = [
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'home', component: () => import('../view/HomeView.vue') },
+    // Page d'entrée : présentation commune clients / pharmacies ("Comment ça marche")
+    { path: '/', name: 'bienvenue', component: () => import('../view/BienvenueView.vue') },
+    { path: '/bienvenue', redirect: { name: 'bienvenue', query: { voir: '1' } } },
+    // Accueil client (recherche)
+    { path: '/accueil', name: 'home', component: () => import('../view/HomeView.vue') },
     // Scan d'ordonnance : lecture par Claude (payante) -> compte obligatoire
     { path: '/scan', name: 'scan', component: () => import('../view/ScanView.vue'), meta: { requiresAuth: true } },
     { path: '/scan-produit', name: 'scan-produit', component: () => import('../view/ScanProduitView.vue') },
@@ -68,6 +73,7 @@ const router = createRouter({
         { path: 'pharmacies', name: 'admin-pharmacies', component: () => import('../view/admin/AdminPharmaciesView.vue'), meta: { permission: 'pharmacies' } },
         { path: 'pharmacies/:id', name: 'admin-pharmacie-detail', component: () => import('../view/admin/AdminPharmacieDetailView.vue'), meta: { permission: 'pharmacies' } },
         { path: 'utilisateurs', name: 'admin-utilisateurs', component: () => import('../view/admin/AdminUtilisateursView.vue'), meta: { permission: 'utilisateurs' } },
+        { path: 'medicaments', name: 'admin-medicaments', component: () => import('../view/admin/AdminMedicamentsView.vue'), meta: { permission: 'medicaments' } },
         { path: 'roles', name: 'admin-roles', component: () => import('../view/admin/AdminRolesView.vue'), meta: { permission: 'roles' } },
         { path: 'activites', name: 'admin-activites', component: () => import('../view/admin/AdminActivitesView.vue'), meta: { permission: 'activites' } },
         { path: 'parametres', name: 'admin-parametres', component: () => import('../view/admin/AdminParametresView.vue'), meta: { permission: 'parametres' } },
@@ -81,6 +87,13 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
+  // Page d'entrée : la présentation pour les visiteurs ; un compte connecté va directement à son espace
+  // (?voir=1 : bouton « Comment ça marche » pour la relire même connecté)
+  if ((to.name === 'bienvenue' && !to.query.voir) || to.name === 'home') {
+    if (auth.isAuthenticated && !auth.user) { try { await auth.fetchMe() } catch { /* hors ligne : accueil client */ } }
+    if (auth.isPharmacien) return { name: 'pro-dashboard' }
+    if (to.name === 'bienvenue' && auth.isAuthenticated) return { name: 'home' }
+  }
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }

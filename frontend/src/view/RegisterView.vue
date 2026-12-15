@@ -258,7 +258,7 @@ async function handleRegister() {
     }
     terminerInscription()
   } catch (err) {
-    if (err.response?.status === 429 && err.response.data?.code === 'bloque') {
+    if (['bloque', 'email_indisponible'].includes(err.response?.data?.code)) {
       generalError.value = err.response.data.message
       return
     }
@@ -538,6 +538,32 @@ input:focus {
 
 .registration-success { display: grid; gap: 14px; color: #263d34; font-size: 14px; line-height: 1.5; text-align: center; }
 .registration-success p { margin: 0; }
+
+/* Mode sombre : cette page a des couleurs claires écrites en dur */
+:global(body[data-theme='dark']) .auth-page { background: linear-gradient(135deg, #031b14 0%, #062419 55%, #0b2a1f 100%); }
+:global(body[data-theme='dark']) .auth-card { border-color: var(--color-border); background: rgb(8 44 33 / 94%); box-shadow: 0 24px 60px rgb(0 0 0 / 40%); }
+:global(body[data-theme='dark']) .logo,
+:global(body[data-theme='dark']) .step-heading span,
+:global(body[data-theme='dark']) .switch-auth a,
+:global(body[data-theme='dark']) .terms a,
+:global(body[data-theme='dark']) .lien-renvoi { color: #6fd0ad; }
+:global(body[data-theme='dark']) .subtitle,
+:global(body[data-theme='dark']) .step-heading p,
+:global(body[data-theme='dark']) .switch-auth,
+:global(body[data-theme='dark']) .terms,
+:global(body[data-theme='dark']) .code-aide { color: var(--color-text-muted); }
+:global(body[data-theme='dark']) label,
+:global(body[data-theme='dark']) .step-heading h2,
+:global(body[data-theme='dark']) .registration-success { color: var(--color-text); }
+:global(body[data-theme='dark']) .auth-card input:not([type='checkbox']) { border-color: var(--color-border); background: var(--color-bg); color: var(--color-text); }
+:global(body[data-theme='dark']) .auth-card input:focus { border-color: #6fd0ad; box-shadow: 0 0 0 4px rgb(111 208 173 / 15%); }
+:global(body[data-theme='dark']) .submit-btn { background: var(--color-primary); }
+:global(body[data-theme='dark']) .previous-btn { border-color: var(--color-border); color: var(--color-text); }
+:global(body[data-theme='dark']) .previous-btn:hover { background: var(--color-primary-light); }
+:global(body[data-theme='dark']) .step-progress__item b,
+:global(body[data-theme='dark']) .step-progress__item::after { background: #1c4939; color: var(--color-text-muted); }
+:global(body[data-theme='dark']) .general-error { background: rgb(228 112 92 / 14%); color: #f3a08f; }
+:global(body[data-theme='dark']) .error { color: #f3a08f; }
 
 @media (max-width: 480px) {
   .auth-page { padding: 20px 14px; }

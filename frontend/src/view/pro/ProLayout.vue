@@ -5,6 +5,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { getOfficine, getTableauDeBord } from '../../services/proService'
 import { usePushPro } from '../../composables/usePushPro'
 import BanniereInstallation from '../../components/BanniereInstallation.vue'
+import ThemeToggle from '../../components/common/ThemeToggle.vue'
 import './pro.css'
 
 const router = useRouter()
@@ -84,6 +85,7 @@ onBeforeUnmount(() => clearInterval(minuteur))
 
       <div class="pro-nav__foot">
         <small>{{ auth.user?.name }}</small>
+        <ThemeToggle class="theme-pro" />
         <button type="button" @click="deconnexion">Se déconnecter</button>
       </div>
     </aside>
@@ -116,6 +118,7 @@ onBeforeUnmount(() => clearInterval(minuteur))
 .badge { display: grid; min-width: 20px; height: 20px; margin-left: auto; place-items: center; padding: 0 6px; border-radius: 999px; background: var(--color-accent); color: #1c2420; font-size: 12px; }
 .pro-nav__foot { display: grid; gap: 6px; }
 .pro-nav__foot small { color: rgb(255 255 255 / 75%); font-size: 12px; }
+.pro-nav__foot .theme-pro { justify-self: start; width: 40px; padding: 0; border-radius: 50%; }
 .pro-nav__foot button { min-height: 40px; border: 1px solid rgb(255 255 255 / 40%); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .pro-main { padding: 20px 16px 110px; }
 .bandeau-push { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--color-accent); border-radius: 14px; background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface)); font-size: 14px; }

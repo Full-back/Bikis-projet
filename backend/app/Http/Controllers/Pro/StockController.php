@@ -50,7 +50,9 @@ class StockController extends Controller
         $q = $request->validate(['q' => 'nullable|string|max:100'])['q'] ?? '';
         $dejaProposes = Stock::where('pharmacie_id', $request->user()->pharmacie_id)->pluck('medicament_id');
 
+        // Catalogue validé + les propositions de cette pharmacie encore en attente
         $medicaments = Medicament::whereNotIn('id', $dejaProposes)
+            ->where(fn ($v) => $v->where('valide', true)->orWhere('propose_par', $request->user()->pharmacie_id))
             ->when($q, fn ($query) => $query->where(fn ($m) => $m
                 ->where('nom', 'like', "%{$q}%")
                 ->orWhere('dci', 'like', "%{$q}%")
@@ -170,12 +172,28 @@ class StockController extends Controller
             return response()->json($analyse);
         }
 
-        $aAppliquer = collect($analyse['lignes'])->whereIn('type', ['maj', 'ajout']);
+        $aAppliquer = collect($analyse['lignes'])->whereIn('type', ['maj', 'ajout', 'nouveau']);
         $absentsEnRupture = (bool) ($data['absents_en_rupture'] ?? false);
         $mises = 0;
+        $presents = collect($analyse['lignes'])->pluck('medicamentId')->filter()->all();
 
-        DB::transaction(function () use ($aAppliquer, $pharmacie, $analyse, $absentsEnRupture, &$mises) {
+        DB::transaction(function () use ($aAppliquer, $pharmacie, $absentsEnRupture, &$mises, &$presents) {
             foreach ($aAppliquer as $l) {
+                if ($l['type'] === 'nouveau') {
+                    // Proposé à la base Bikis : caché aux clients jusqu'à la validation par un administrateur
+                    $medicament = Medicament::create([
+                        'slug'        => Medicament::slugUnique(trim("{$l['nom']} {$l['dosage']}")),
+                        'code_barre'  => $l['code'] !== '' ? $l['code'] : null,
+                        'nom'         => $l['nom'],
+                        'dci'         => '',
+                        'dosage'      => $l['dosage'],
+                        'valide'      => false,
+                        'propose_par' => $pharmacie->id,
+                    ]);
+                    $l['type'] = 'ajout';
+                    $l['medicamentId'] = $presents[] = $medicament->id;
+                }
+
                 $stock = $l['type'] === 'maj'
                     ? Stock::where('pharmacie_id', $pharmacie->id)->lockForUpdate()->findOrFail($l['stockId'])
                     : new Stock(['pharmacie_id' => $pharmacie->id, 'medicament_id' => $l['medicamentId']]);
@@ -190,7 +208,6 @@ class StockController extends Controller
 
             // Option : ce qui n'est plus dans le fichier n'est plus en stock
             if ($absentsEnRupture) {
-                $presents = collect($analyse['lignes'])->pluck('medicamentId')->filter()->all();
                 $mises += Stock::where('pharmacie_id', $pharmacie->id)->whereNotIn('medicament_id', $presents)
                     ->where('quantite', '>', 0)->update(['quantite' => 0, 'statut' => 'rupture', 'updated_at' => now()]);
             }
@@ -252,6 +269,7 @@ class StockController extends Controller
                 'forme'      => $m->forme,
                 'code'       => $m->code_barre,
                 'ordonnance' => $m->ordonnance_requise,
+                'valide'     => $m->valide,
             ],
             'prixUnitaire' => $stock->prix_unitaire,
             'quantite'     => $stock->quantite,

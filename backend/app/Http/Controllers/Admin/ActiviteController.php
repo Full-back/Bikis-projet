@@ -17,6 +17,7 @@ class ActiviteController extends Controller
         'pharmacie'   => 'Pharmacies',
         'utilisateur' => 'Utilisateurs',
         'stock'       => 'Stocks',
+        'medicament'  => 'Médicaments',
         'parametres'  => 'Paramètres',
     ];
 

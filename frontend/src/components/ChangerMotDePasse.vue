@@ -66,6 +66,6 @@ async function enregistrer() {
 .mdp__form label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; color: var(--color-text); }
 .mdp__form input { min-height: 42px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 10px; font: inherit; }
 .mdp__valider { min-height: 42px; border: 0; border-radius: 10px; background: var(--color-primary); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
-.mdp__erreur { margin: 0; color: #b42318; font-size: 12px; font-weight: 600; }
+.mdp__erreur { margin: 0; color: var(--color-danger); font-size: 12px; font-weight: 600; }
 .mdp__ok { margin: 0; color: var(--color-primary); font-size: 13px; font-weight: 700; }
 </style>

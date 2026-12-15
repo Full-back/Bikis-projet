@@ -248,7 +248,7 @@ onMounted(charger)
       <div v-for="(s, i) in stocks" :key="s.id" class="rapide__ligne" :class="{ modifiee: modifie(s) }">
         <div class="rapide__nom">
           <strong>{{ s.medicament.nom }}</strong>
-          <small>{{ s.medicament.dosage }} · <span class="pro-tag" :class="`tone-${tons[statutPrevu(s)]}`">{{ libelles[statutPrevu(s)] }}</span></small>
+          <small>{{ s.medicament.dosage }} · <span v-if="s.medicament.valide === false" class="pro-tag tone-warning" title="Nouveau médicament : visible des clients après validation par l’équipe Bikis">En attente</span> <span class="pro-tag" :class="`tone-${tons[statutPrevu(s)]}`">{{ libelles[statutPrevu(s)] }}</span></small>
         </div>
         <span class="qty">
           <button type="button" :aria-label="`${s.medicament.nom} : retirer une boîte`" @click="ajuster(s, -1)">−</button>

@@ -21,6 +21,10 @@ use OpenSpout\Reader\XLSX\Reader as LecteurXlsx;
  *   médicament / désignation    -> utilisé si pas de code-barres
  *   quantité / qté / stock      -> obligatoire
  *   prix / prix unitaire / PU   -> facultatif (obligatoire pour un médicament nouveau dans le catalogue)
+ *
+ * Un médicament absent de la base Bikis (avec nom + prix) est "nouveau" : il est créé en attente
+ * de validation par un administrateur et entre tout de suite dans le stock de la pharmacie.
+ * Les propositions en attente d'autres pharmacies sont reconnues (même code-barres = même médicament).
  */
 class ImportStocks
 {
@@ -56,6 +60,7 @@ class ImportStocks
 
         $resultat = [];
         $vus = []; // medicament_id => numéro de ligne (doublons)
+        $vusNouveaux = []; // code ou nom d'un médicament nouveau => numéro de ligne
         foreach ($lignesBrutes as $numero => $valeurs) {
             // Valeur d'une colonne (null si la colonne n'existe pas dans ce fichier)
             $cellule = fn (string $type) => isset($colonnes[$type]) ? ($valeurs[$colonnes[$type]] ?? null) : null;
@@ -71,16 +76,45 @@ class ImportStocks
             $prix = $this->nombre($cellule('prix'));
 
             $codeNormalise = $this->normaliserCode($code);
-            $medicament = ($codeNormalise !== '' ? $parCode[$codeNormalise] ?? null : null)
-                ?? ($nom !== '' ? ($parNom[$this->normaliser("$nom $dosage")] ?? $parNom[$this->normaliser($nom)] ?? null) : null);
+            $medicament = $codeNormalise !== '' ? $parCode[$codeNormalise] ?? null : null;
+            if (! $medicament && $nom !== '') {
+                // Par le nom : avec le dosage s'il est donné (sinon "X 50 mg" serait pris pour "X 400 mg")
+                $medicament = $parNom[$this->normaliser("$nom $dosage")] ?? ($dosage === '' ? $parNom[$this->normaliser($nom)] ?? null : null);
+                // Deux codes-barres différents = deux produits différents, même si le nom est identique
+                if ($medicament && $codeNormalise !== '' && $medicament->code_barre && $this->normaliserCode($medicament->code_barre) !== $codeNormalise) {
+                    $medicament = null;
+                }
+            }
 
             if (! $medicament) {
-                $resultat[] = $ligne + ['type' => 'inconnu', 'message' => 'Médicament introuvable dans la base Bikis.'];
+                // Pas encore dans la base Bikis : proposé comme nouveau médicament (validé ensuite par l'admin)
+                $cleNouveau = $codeNormalise !== '' ? "code:$codeNormalise" : 'nom:' . $this->normaliser("$nom $dosage");
+                $message = match (true) {
+                    $nom === ''                                     => 'Médicament inconnu : indiquez son nom pour l’ajouter.',
+                    ! $this->quantiteValide($quantite)              => 'Quantité invalide (nombre entier attendu).',
+                    $prix === null                                  => 'Nouveau médicament : indiquez son prix.',
+                    $prix < 1 || $prix > 10000000                   => 'Prix invalide.',
+                    isset($vusNouveaux[$cleNouveau])                => "En double avec la ligne {$vusNouveaux[$cleNouveau]}.",
+                    default                                         => null,
+                };
+                if ($message) {
+                    $resultat[] = $ligne + ['type' => $nom === '' ? 'inconnu' : 'erreur', 'message' => $message];
+                    continue;
+                }
+                $vusNouveaux[$cleNouveau] = $numero;
+                $resultat[] = $ligne + [
+                    'type'     => 'nouveau',
+                    'nom'      => mb_substr($nom, 0, 150),
+                    'dosage'   => $dosage !== '' ? mb_substr($dosage, 0, 60) : null,
+                    'quantite' => (int) $quantite,
+                    'prix'     => (int) round($prix),
+                    'message'  => 'Nouveau dans la base Bikis : visible des clients après validation.',
+                ];
                 continue;
             }
             $ligne += ['medicamentId' => $medicament->id, 'medicament' => trim("{$medicament->nom} {$medicament->dosage}")];
 
-            if ($quantite === null || $quantite < 0 || $quantite > 100000 || floor($quantite) != $quantite) {
+            if (! $this->quantiteValide($quantite)) {
                 $resultat[] = $ligne + ['type' => 'erreur', 'message' => 'Quantité invalide (nombre entier attendu).'];
                 continue;
             }
@@ -113,7 +147,7 @@ class ImportStocks
         return [
             'colonnes' => array_map(fn ($i) => $entete[$i] ?? null, $colonnes),
             'lignes'   => $resultat,
-            'resume'   => collect(['maj', 'ajout', 'inchange', 'inconnu', 'erreur'])->mapWithKeys(fn ($t) => [$t => collect($resultat)->where('type', $t)->count()])->all()
+            'resume'   => collect(['maj', 'ajout', 'nouveau', 'inchange', 'inconnu', 'erreur'])->mapWithKeys(fn ($t) => [$t => collect($resultat)->where('type', $t)->count()])->all()
                 + ['absents' => $absents],
         ];
     }
@@ -262,6 +296,11 @@ class ImportStocks
         $t = str_replace(',', '.', $t);
 
         return is_numeric($t) ? (float) $t : null;
+    }
+
+    private function quantiteValide(?float $q): bool
+    {
+        return $q !== null && $q >= 0 && $q <= 100000 && floor($q) == $q;
     }
 
     private function cle(mixed $titre): string

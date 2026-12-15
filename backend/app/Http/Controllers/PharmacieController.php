@@ -73,7 +73,7 @@ class PharmacieController extends Controller
 
         $pharmacie = Pharmacie::where('slug', $slug)
             ->where('actif', true)
-            ->with('stocks.medicament')
+            ->with(['stocks' => fn ($s) => $s->whereHas('medicament', fn ($m) => $m->valides()), 'stocks.medicament'])
             ->first();
 
         if (! $pharmacie) {

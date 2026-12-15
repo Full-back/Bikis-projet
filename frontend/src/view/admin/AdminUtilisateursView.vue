@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useAuthStore } from '../../stores/authStore'
-import { getUtilisateur, getUtilisateurs, reactiverUtilisateur, suspendreUtilisateur } from '../../services/adminService'
+import { getUtilisateur, getUtilisateurs, reactiverUtilisateur, supprimerUtilisateur, suspendreUtilisateur } from '../../services/adminService'
 import SuspensionModal from './SuspensionModal.vue'
 
 const auth = useAuthStore()
@@ -55,6 +55,38 @@ async function confirmerSuspension() {
   if (await executer(u, () => suspendreUtilisateur(u.id, motif.value.trim()), `Le compte de ${u.nom} est suspendu et déconnecté.`)) aSuspendre.value = null
 }
 const reactiver = (u) => executer(u, () => reactiverUtilisateur(u.id), `Le compte de ${u.nom} est réactivé.`)
+
+// ---------- Suppression d'un compte ----------
+const aSupprimer = ref(null)
+const motifSuppression = ref('')
+const confirmationTexte = ref('')
+const erreurSuppression = ref('')
+const estSuperAdmin = () => (auth.user?.permissions ?? []).includes('*')
+// Mêmes règles que le serveur : jamais soi-même ; un admin seulement par un super-admin ;
+// un pharmacien seulement avec l'autorisation « Pharmacies »
+const peutSupprimer = (u) => !estMoi(u)
+  && (u.role !== 'admin' || estSuperAdmin())
+  && (u.role !== 'pharmacien' || auth.aPermission('pharmacies'))
+
+function ouvrirSuppression(u) {
+  aSupprimer.value = u
+  motifSuppression.value = ''
+  confirmationTexte.value = ''
+  erreurSuppression.value = ''
+}
+async function confirmerSuppression() {
+  const u = aSupprimer.value
+  erreurSuppression.value = ''
+  if (motifSuppression.value.trim().length < 3) { erreurSuppression.value = 'Indiquez un motif (3 caractères minimum).'; return }
+  enCours.value = u.id
+  try {
+    const rep = await supprimerUtilisateur(u.id, motifSuppression.value.trim(), confirmationTexte.value.trim())
+    message.value = rep?.message ?? `Le compte de ${u.nom} a été supprimé.`
+    aSupprimer.value = null
+    fiche.value = null
+    await charger()
+  } catch (e) { erreurSuppression.value = e.message } finally { enCours.value = null }
+}
 
 const estMoi = (u) => u.id === auth.user?.id
 const dateHeure = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'Jamais')
@@ -110,6 +142,7 @@ onMounted(charger)
                 <template v-if="!estMoi(u)">
                   <button v-if="u.actif" type="button" class="pro-btn pro-btn--small pro-btn--danger" :disabled="enCours === u.id" @click="ouvrirSuspension(u)">Suspendre</button>
                   <button v-else type="button" class="pro-btn pro-btn--small" :disabled="enCours === u.id" @click="reactiver(u)">Réactiver</button>
+                  <button v-if="peutSupprimer(u)" type="button" class="pro-btn pro-btn--small pro-btn--danger" :disabled="enCours === u.id" @click="ouvrirSuppression(u)">Supprimer</button>
                 </template>
                 <span v-else class="adm-muted">Vous</span>
               </div>
@@ -144,8 +177,39 @@ onMounted(charger)
           <li v-for="(a, i) in fiche.activites" :key="i"><span>{{ a.description }}</span><small class="adm-muted">{{ dateHeure(a.date) }}</small></li>
         </ul>
         <p v-else class="adm-muted">Aucune activité.</p>
-        <div class="pro-modal__actions"><button type="button" class="pro-btn pro-btn--ghost" @click="fiche = null">Fermer</button></div>
+        <div class="pro-modal__actions">
+          <button v-if="peutSupprimer(fiche)" type="button" class="pro-btn pro-btn--danger bouton-supprimer" @click="ouvrirSuppression(fiche)">Supprimer le compte</button>
+          <button type="button" class="pro-btn pro-btn--ghost" @click="fiche = null">Fermer</button>
+        </div>
       </div>
+    </div>
+
+    <!-- Confirmation de suppression -->
+    <div v-if="aSupprimer" class="pro-modal" role="dialog" aria-modal="true" aria-labelledby="suppr-titre" @click.self="aSupprimer = null">
+      <form class="pro-modal__box" @submit.prevent="confirmerSuppression">
+        <h2 id="suppr-titre">Supprimer le compte de {{ aSupprimer.nom }} ?</h2>
+        <div class="alerte-suppression">
+          <strong>Action irréversible.</strong>
+          <ul>
+            <li>Le compte est supprimé définitivement de la base de données.</li>
+            <li>Ses ordonnances, appareils et sessions sont effacés ; il est déconnecté partout.</li>
+            <li v-if="aSupprimer.nbReservations">Ses {{ aSupprimer.nbReservations }} réservation(s) sont aussi supprimées, y compris de l’historique des pharmacies.</li>
+          </ul>
+        </div>
+        <label class="champ">Motif (gardé dans le journal d’activité)
+          <input v-model="motifSuppression" class="pro-input" type="text" maxlength="255" placeholder="Ex. : demande du client, compte frauduleux…" required />
+        </label>
+        <label class="champ">Pour confirmer, tapez <strong>SUPPRIMER</strong>
+          <input v-model="confirmationTexte" class="pro-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+        </label>
+        <p v-if="erreurSuppression" class="pro-error" role="alert">{{ erreurSuppression }}</p>
+        <div class="pro-modal__actions">
+          <button type="button" class="pro-btn pro-btn--ghost" :disabled="enCours === aSupprimer.id" @click="aSupprimer = null">Annuler</button>
+          <button type="submit" class="pro-btn pro-btn--danger" :disabled="enCours === aSupprimer.id || confirmationTexte.trim() !== 'SUPPRIMER'">
+            {{ enCours === aSupprimer.id ? 'Suppression…' : 'Supprimer définitivement' }}
+          </button>
+        </div>
+      </form>
     </div>
 
     <SuspensionModal
@@ -170,5 +234,10 @@ onMounted(charger)
 .infos dd { margin: 0; }
 .sous-titre { margin: 4px 0 0; font-size: 15px; }
 .rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.bouton-supprimer { margin-right: auto; }
+.alerte-suppression { padding: 12px 14px; border: 1px solid rgb(193 80 62 / 35%); border-radius: 12px; background: rgb(193 80 62 / 8%); color: var(--color-text); font-size: 13px; }
+.alerte-suppression strong { color: var(--color-danger); }
+.alerte-suppression ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 18px; }
+.champ { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
 .rows li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--color-border); font-size: 13px; }
 </style>

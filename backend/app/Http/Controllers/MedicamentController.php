@@ -28,6 +28,7 @@ class MedicamentController extends Controller
 
         // 1) Médicaments correspondants : nom, DCI, code-barres ou alias
         $medicaments = Medicament::query()
+            ->valides()
             ->where(function ($query) use ($data, $q) {
                 $query->where('nom', 'like', '%' . $data['q'] . '%')
                     ->orWhere('dci', 'like', '%' . $data['q'] . '%')
@@ -35,7 +36,7 @@ class MedicamentController extends Controller
                     ->orWhere('slug', 'like', '%' . $q . '%')
                     ->orWhereHas('alias', fn ($a) => $a->where('alias_normalise', 'like', '%' . $q . '%'));
             })
-            ->with('alternatives:id,nom')
+            ->with(['alternatives' => fn ($a) => $a->valides()->select('medicaments.id', 'nom')])
             ->limit(20)
             ->get();
 
@@ -111,9 +112,9 @@ class MedicamentController extends Controller
         $lng = isset($data['lng']) ? (float) $data['lng'] : null;
 
         $medicament = Medicament::query()
-            ->where('code_barre', $code)
-            ->orWhere('slug', $code)
-            ->with('alternatives')
+            ->valides()
+            ->where(fn ($w) => $w->where('code_barre', $code)->orWhere('slug', $code))
+            ->with(['alternatives' => fn ($a) => $a->valides()])
             ->first();
 
         if (! $medicament) {

@@ -112,16 +112,26 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/pharmacies/{id}/activer', [Admin\PharmacieController::class, 'activer'])->whereNumber('id');
             Route::post('/pharmacies/{id}/suspendre', [Admin\PharmacieController::class, 'suspendre'])->whereNumber('id');
             Route::post('/pharmacies/{id}/reactiver', [Admin\PharmacieController::class, 'reactiver'])->whereNumber('id');
+            Route::delete('/pharmacies/{id}', [Admin\PharmacieController::class, 'supprimer'])->whereNumber('id')->middleware('throttle:20,60');
         });
         Route::middleware('admin:utilisateurs')->group(function () {
             Route::get('/utilisateurs', [Admin\UtilisateurController::class, 'index']);
             Route::get('/utilisateurs/{id}', [Admin\UtilisateurController::class, 'show'])->whereNumber('id');
             Route::post('/utilisateurs/{id}/suspendre', [Admin\UtilisateurController::class, 'suspendre'])->whereNumber('id');
             Route::post('/utilisateurs/{id}/reactiver', [Admin\UtilisateurController::class, 'reactiver'])->whereNumber('id');
+            Route::delete('/utilisateurs/{id}', [Admin\UtilisateurController::class, 'supprimer'])->whereNumber('id')->middleware('throttle:20,60');
         });
         Route::middleware('admin:roles')->group(function () {
             Route::get('/roles', [Admin\UtilisateurController::class, 'roles']);
             Route::put('/utilisateurs/{id}/role', [Admin\UtilisateurController::class, 'changerRole'])->whereNumber('id');
+        });
+        Route::middleware('admin:medicaments')->group(function () {
+            Route::get('/medicaments', [Admin\MedicamentController::class, 'index']);
+            Route::get('/medicaments/catalogue', [Admin\MedicamentController::class, 'catalogue']);
+            Route::post('/medicaments/valider', [Admin\MedicamentController::class, 'valider']);
+            Route::post('/medicaments/refuser', [Admin\MedicamentController::class, 'refuser']);
+            Route::put('/medicaments/{id}', [Admin\MedicamentController::class, 'update'])->whereNumber('id');
+            Route::post('/medicaments/{id}/fusionner', [Admin\MedicamentController::class, 'fusionner'])->whereNumber('id');
         });
         Route::get('/activites', [Admin\ActiviteController::class, 'index'])->middleware('admin:activites');
         Route::get('/statistiques', [Admin\StatistiqueController::class, 'index'])->middleware('admin:statistiques');

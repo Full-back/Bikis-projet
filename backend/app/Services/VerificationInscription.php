@@ -35,7 +35,13 @@ class VerificationInscription
             'renvois' => 0,
         ], now()->addMinutes(self::MINUTES_VALIDITE));
 
-        Mail::to($email)->send(new CodeInscription($donnees['name'], $code, self::MINUTES_VALIDITE));
+        try {
+            Mail::to($email)->send(new CodeInscription($donnees['name'], $code, self::MINUTES_VALIDITE));
+        } catch (\Throwable $e) {
+            // Email non parti : pas d'inscription en attente « fantôme »
+            Cache::forget($this->cleAttente($email));
+            throw $e;
+        }
     }
 
     /**

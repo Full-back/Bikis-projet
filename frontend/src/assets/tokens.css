@@ -56,8 +56,14 @@ body[data-theme='dark'] {
   color-scheme: dark;
   --color-bg: #031b14;
   --color-surface: #082c21;
+  --color-primary: #2F8A6E;      /* vert éclairci : lisible sur fond sombre, texte blanc OK */
   --color-primary-light: #164b38;
+  --color-accent: #F0B455;
   --color-text: #f2f7f3;
   --color-text-muted: #9db8aa;
   --color-border: #1c4939;
+  --color-danger: #E4705C;
 }
+
+/* Transition douce lors du changement de thème */
+body { transition: background-color .25s ease, color .25s ease; }

@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Activite;
 use App\Models\Pharmacie;
 use App\Models\Reservation;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /** Supervision des pharmacies : activation, suspension, réactivation */
 class PharmacieController extends Controller
@@ -101,6 +103,42 @@ class PharmacieController extends Controller
         Activite::enregistrer('pharmacie.reactivee', $pharmacie, "Pharmacie réactivée : {$pharmacie->nom}");
 
         return response()->json($this->versApi($pharmacie->fresh()));
+    }
+
+    /**
+     * DELETE /api/admin/pharmacies/{id}  { motif, confirmation: "SUPPRIMER" }
+     * Supprime définitivement la pharmacie, ses stocks, ses réservations
+     * et les comptes pharmaciens qui lui sont rattachés.
+     */
+    public function supprimer(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'motif'        => 'required|string|min:3|max:255',
+            'confirmation' => 'required|in:SUPPRIMER',
+        ], ['confirmation.in' => 'Tapez SUPPRIMER pour confirmer.']);
+
+        $pharmacie = Pharmacie::findOrFail($id);
+        $nom = $pharmacie->nom;
+
+        DB::transaction(function () use ($pharmacie) {
+            // Pas de cascade sur reservations.pharmacie_id : suppression explicite
+            Reservation::where('pharmacie_id', $pharmacie->id)->delete();
+
+            $pharmacie->comptes()->get()->each(function (User $u) {
+                $u->deconnecterPartout();
+                DB::table('sessions')->where('user_id', $u->id)->delete();
+                $u->delete();
+            });
+
+            $pharmacie->delete(); // stocks supprimés en cascade
+        });
+
+        Activite::enregistrer('pharmacie.supprimee', null, "Pharmacie supprimée définitivement : {$nom}", [
+            'pharmacie_id' => $id,
+            'motif'        => $data['motif'],
+        ]);
+
+        return response()->json(['message' => "La pharmacie {$nom} a été supprimée définitivement."]);
     }
 
     private function versApi(Pharmacie $p): array

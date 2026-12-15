@@ -7,6 +7,9 @@ import { useAuthStore } from './stores/authStore'
 import './style.css'
 import './assets/css/client.css' // style commun des pages client (après style.css pour primer)
 import './composables/useInstallation' // écoute « installer l'application » dès le démarrage
+import { initialiserTheme } from './composables/useTheme'
+
+initialiserTheme() // mode clair / sombre appliqué avant l'affichage (pas de flash blanc)
 
 const app = createApp(App)
 const pinia = createPinia()

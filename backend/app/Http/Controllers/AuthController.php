@@ -45,7 +45,11 @@ class AuthController extends Controller
             }
             // Mot de passe haché dès maintenant : jamais conservé en clair, même dans le cache
             $data['password'] = Hash::make($data['password']);
-            $verification->demarrer($data);
+            try {
+                $verification->demarrer($data);
+            } catch (\Throwable $e) {
+                return $this->envoiEmailImpossible($e);
+            }
 
             return response()->json([
                 'verification_requise' => true,
@@ -91,12 +95,29 @@ class AuthController extends Controller
     {
         $email = strtolower(trim($request->validate(['email' => 'required|email|max:255'])['email']));
 
-        return match ($verification->renvoyer($email)) {
+        try {
+            $resultat = $verification->renvoyer($email);
+        } catch (\Throwable $e) {
+            return $this->envoiEmailImpossible($e);
+        }
+
+        return match ($resultat) {
             'ok'     => response()->json(['message' => 'Un nouveau code a été envoyé.']),
             'bloque' => $this->reponseBloquee($verification, $email),
             'limite' => response()->json(['code' => 'limite', 'message' => 'Nombre maximum de renvois atteint. Recommencez l’inscription dans quelques minutes.'], 429),
             default  => response()->json(['code' => 'expire', 'message' => 'Ce code a expiré. Recommencez l’inscription.'], 410),
         };
+    }
+
+    /** Le service d'email a refusé l'envoi : message clair au client, détail dans le journal */
+    private function envoiEmailImpossible(\Throwable $e)
+    {
+        report($e);
+
+        return response()->json([
+            'code'    => 'email_indisponible',
+            'message' => 'Impossible d’envoyer l’email de confirmation à cette adresse pour le moment. Vérifiez l’adresse ou inscrivez-vous avec votre numéro de téléphone.',
+        ], 503);
     }
 
     private function reponseBloquee(VerificationInscription $verification, string $email)
@@ -145,6 +166,19 @@ class AuthController extends Controller
             ->first();
 
         if (! $user || ! Hash::check($request->password, $user->password)) {
+            throw ValidationException::withMessages([
+                'identifiant' => ['Identifiants incorrects.'],
+            ]);
+        }
+
+        // Seuls les clients ouvrent une session dans l'espace client :
+        // pharmacie → /api/pro/login, administrateur → /api/admin/login.
+        if ($user->role === 'pharmacien') {
+            throw ValidationException::withMessages([
+                'identifiant' => ['Ce compte est un compte pharmacie. Connectez-vous depuis l’espace pharmacie.'],
+            ]);
+        }
+        if ($user->role !== 'client') {
             throw ValidationException::withMessages([
                 'identifiant' => ['Identifiants incorrects.'],
             ]);

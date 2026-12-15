@@ -6,6 +6,7 @@ import { useNotifications } from '../composables/useNotifications'
 import { conseilsSante, conseilDuJour } from '../data/conseilsSante'
 import BottomNav from '../components/common/BottomNav.vue'
 import BanniereInstallation from '../components/BanniereInstallation.vue'
+import ThemeToggle from '../components/common/ThemeToggle.vue'
 import pharmacyImage from '../assets/images/image_1.jpg'
 import scanBackground from '../assets/images/image_2.jpg'
 import bikisLogo from '../assets/images/bikis-logo.png'
@@ -53,6 +54,8 @@ function openNotification(notification) {
       </div>
 
       <div class="header-actions">
+        <RouterLink :to="{ name: 'bienvenue', query: { voir: '1' } }" class="icon-button aide-lien" title="Comment ça marche ?" aria-label="Comment ça marche ?">?</RouterLink>
+        <ThemeToggle />
         <!-- Notifications : réservation prête, rappel de prise, Astuce Bikis -->
         <div class="notification-menu">
           <button
@@ -184,6 +187,7 @@ function openNotification(notification) {
 .header-actions { display: flex; align-items: center; gap: 8px; }
 .icon-button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); color: var(--color-text); cursor: pointer; }
 .icon-button svg { width: 21px; height: 21px; }
+.aide-lien { color: var(--color-primary); font-size: 18px; font-weight: 800; text-decoration: none; }
 .notification-menu { position: relative; }
 .notification-badge { position: absolute; top: -5px; right: -4px; display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 4px; border: 2px solid var(--color-bg); border-radius: 999px; background: var(--color-danger); color: #fff; font-size: 11px; font-weight: 800; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 1; }

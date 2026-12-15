@@ -5,6 +5,7 @@ import BottomNav from '../components/common/BottomNav.vue'
 import BanniereInstallation from '../components/BanniereInstallation.vue'
 import ChangerMotDePasse from '../components/ChangerMotDePasse.vue'
 import { useAuthStore } from '../stores/authStore'
+import { useTheme } from '../composables/useTheme'
 import { getOrdonnances } from '../services/ordonnancesService'
 import { useReservationsStore } from '../stores/reservationsStore'
 
@@ -18,6 +19,14 @@ const profileErrors = reactive({ name: '', email: '', phone: '', date_naissance:
 const profileForm = reactive({ name: '', email: '', phone: '', date_naissance: '' })
 // Nombre d'ordonnances "en cours" (badge) — sans bloquer la page si l'API échoue
 const ongoingPrescriptionCount = ref(0)
+
+// Apparence : clair, sombre ou comme le téléphone
+const theme = useTheme()
+const optionsTheme = [
+  { valeur: 'clair', label: 'Clair', icone: '☀️', aide: 'Fond clair' },
+  { valeur: 'sombre', label: 'Sombre', icone: '🌙', aide: 'Repose les yeux' },
+  { valeur: 'systeme', label: 'Auto', icone: '📱', aide: 'Comme le téléphone' },
+]
 
 // Déconnexion : confirmation, puis retour à l'accueil
 const confirmerDeconnexion = ref(false)
@@ -155,6 +164,20 @@ async function seDeconnecter() {
         </button>
       </section>
 
+      <!-- Apparence -->
+      <h2 class="section-titre">Apparence</h2>
+      <section class="surface theme-choix" role="radiogroup" aria-label="Thème de l’application">
+        <button
+          v-for="option in optionsTheme" :key="option.valeur" type="button" role="radio"
+          class="theme-choix__option" :class="{ 'theme-choix__option--actif': theme.choix.value === option.valeur }"
+          :aria-checked="theme.choix.value === option.valeur" @click="theme.choisir(option.valeur)"
+        >
+          <span class="theme-choix__icone" aria-hidden="true">{{ option.icone }}</span>
+          <strong>{{ option.label }}</strong>
+          <small>{{ option.aide }}</small>
+        </button>
+      </section>
+
       <!-- Compte et sécurité -->
       <h2 class="section-titre">Compte et sécurité</h2>
       <ChangerMotDePasse />
@@ -213,6 +236,15 @@ async function seDeconnecter() {
 .ligne__texte strong { font-size: 14px; }
 .ligne__texte small { color: var(--color-text-muted); font-size: 12px; }
 .ligne b { color: var(--color-text-muted); font-size: 20px; }
+
+/* Apparence */
+.theme-choix { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px; }
+.theme-choix__option { display: grid; justify-items: center; gap: 2px; padding: 12px 6px; border: 2px solid transparent; border-radius: 14px; background: transparent; color: var(--color-text); font: inherit; cursor: pointer; transition: background .15s, border-color .15s; }
+.theme-choix__option:hover { background: rgb(127 127 127 / 8%); }
+.theme-choix__option--actif { border-color: var(--color-primary); background: var(--color-primary-light); }
+.theme-choix__icone { font-size: 22px; }
+.theme-choix__option strong { font-size: 14px; }
+.theme-choix__option small { color: var(--color-text-muted); font-size: 11px; text-align: center; }
 
 /* Formulaire */
 .bloc { margin-bottom: 14px; padding: 18px; }

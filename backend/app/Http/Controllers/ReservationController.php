@@ -73,7 +73,7 @@ class ReservationController extends Controller
             throw ValidationException::withMessages(['pharmacie' => 'Pharmacie introuvable.']);
         }
 
-        $medicaments =Medicament::whereIn('slug', collect($data['medicaments'])->pluck('id'))->get()->keyBy('slug');
+        $medicaments = Medicament::valides()->whereIn('slug', collect($data['medicaments'])->pluck('id'))->get()->keyBy('slug');
         $stocks = Stock::where('pharmacie_id', $pharmacie->id)
             ->whereIn('medicament_id', $medicaments->pluck('id'))
             ->get()

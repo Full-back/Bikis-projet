@@ -16,15 +16,17 @@ const glisser = ref(false)
 const TYPES = {
   maj: { label: 'Mis à jour', ton: 'tone-info' },
   ajout: { label: 'Ajouté au catalogue', ton: 'tone-success' },
+  nouveau: { label: 'Nouveau (à valider)', ton: 'tone-warning' },
   inchange: { label: 'Inchangé', ton: 'tone-muted' },
   inconnu: { label: 'Inconnu', ton: 'tone-warning' },
   erreur: { label: 'Erreur', ton: 'tone-danger' },
 }
 
-const aAppliquer = computed(() => (analyse.value ? analyse.value.resume.maj + analyse.value.resume.ajout : 0))
+const CHANGEMENTS = ['maj', 'ajout', 'nouveau']
+const aAppliquer = computed(() => (analyse.value ? CHANGEMENTS.reduce((n, t) => n + (analyse.value.resume[t] ?? 0), 0) : 0))
 const lignesAffichees = computed(() => {
   const lignes = analyse.value?.lignes ?? []
-  if (filtre.value === 'changements') return lignes.filter((l) => l.type === 'maj' || l.type === 'ajout')
+  if (filtre.value === 'changements') return lignes.filter((l) => CHANGEMENTS.includes(l.type))
   if (filtre.value === 'problemes') return lignes.filter((l) => l.type === 'inconnu' || l.type === 'erreur')
   return lignes
 })
@@ -83,7 +85,7 @@ const prix = (n) => (n == null ? '—' : formatFcfa(n))
       <template v-if="!analyse">
         <ol class="etapes">
           <li>Exportez votre stock depuis votre logiciel, ou <button type="button" class="lien" @click="telecharger">téléchargez votre stock Bikis actuel</button> pour le compléter.</li>
-          <li>Le tableau doit avoir une ligne de titres avec <strong>Quantité</strong> et <strong>Code-barres</strong> ou <strong>Médicament</strong> (le <strong>Prix</strong> est facultatif).</li>
+          <li>Le tableau doit avoir une ligne de titres avec <strong>Quantité</strong> et <strong>Code-barres</strong> ou <strong>Médicament</strong> (le <strong>Prix</strong> est obligatoire pour un médicament que vous n’aviez pas encore).</li>
           <li>Déposez le fichier ici : vous verrez un aperçu avant tout changement.</li>
         </ol>
         <label class="zone" :class="{ survol: glisser, occupe: chargement }" @dragover.prevent="glisser = true" @dragleave="glisser = false" @drop.prevent="deposer">
@@ -117,6 +119,7 @@ const prix = (n) => (n == null ? '—' : formatFcfa(n))
                 Quantité {{ l.ancienneQuantite }} → <b>{{ l.quantite }}</b><template v-if="l.prix !== null && l.prix !== l.ancienPrix"> · prix {{ prix(l.ancienPrix) }} → <b>{{ prix(l.prix) }}</b></template>
               </small>
               <small v-else-if="l.type === 'ajout'">{{ l.quantite }} boîte(s) à {{ prix(l.prix) }}</small>
+              <small v-if="l.type === 'nouveau'">{{ l.quantite }} boîte(s) à {{ prix(l.prix) }}</small>
             </div>
             <span class="pro-tag" :class="TYPES[l.type].ton">{{ TYPES[l.type].label }}</span>
           </div>
@@ -126,7 +129,8 @@ const prix = (n) => (n == null ? '—' : formatFcfa(n))
           <input v-model="absentsEnRupture" type="checkbox" />
           <span>Mettre en rupture les <strong>{{ analyse.resume.absents }}</strong> médicament(s) de mon catalogue absents de ce fichier <small>(à cocher si le fichier contient tout votre stock)</small></span>
         </label>
-        <p v-if="analyse.resume.inconnu" class="aide">Les médicaments inconnus ne sont pas encore dans la base Bikis : ils sont ignorés. Vérifiez leur code-barres ou contactez l’équipe Bikis.</p>
+        <p v-if="analyse.resume.nouveau" class="aide">Les <strong>{{ analyse.resume.nouveau }}</strong> nouveaux médicaments entrent tout de suite dans votre stock. Les clients les verront dès que l’équipe Bikis les aura validés.</p>
+        <p v-if="analyse.resume.inconnu" class="aide">Les médicaments inconnus sans nom sont ignorés : ajoutez une colonne « Médicament » pour les proposer.</p>
       </template>
 
       <div class="pro-modal__actions">

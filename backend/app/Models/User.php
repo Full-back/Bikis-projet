@@ -58,6 +58,7 @@ class User extends Authenticatable
             'actif' => 'boolean',
             'permissions' => 'array',
             'derniere_connexion' => 'datetime',
+            'supprime_le' => 'datetime',
         ];
     }
 
@@ -75,6 +76,7 @@ class User extends Authenticatable
         'pharmacies'   => 'Gérer les pharmacies (activer, suspendre, superviser)',
         'utilisateurs' => 'Gérer les utilisateurs (suspendre, réactiver)',
         'roles'        => 'Gérer les rôles et les autorisations',
+        'medicaments'  => 'Valider les médicaments proposés par les pharmacies',
         'activites'    => 'Consulter les activités de la plateforme',
         'statistiques' => 'Consulter les statistiques',
         'parametres'   => 'Gérer les paramètres généraux',

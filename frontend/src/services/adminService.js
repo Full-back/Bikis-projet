@@ -32,17 +32,29 @@ export const getPharmacie = (id) => appel(api.get(`/admin/pharmacies/${id}`), 'I
 export const activerPharmacie = (id) => appel(api.post(`/admin/pharmacies/${id}/activer`), 'Activation impossible.')
 export const suspendrePharmacie = (id, motif) => appel(api.post(`/admin/pharmacies/${id}/suspendre`, { motif }), 'Suspension impossible.')
 export const reactiverPharmacie = (id) => appel(api.post(`/admin/pharmacies/${id}/reactiver`), 'Réactivation impossible.')
+export const supprimerPharmacie = (id, motif, confirmation) =>
+  appel(api.delete(`/admin/pharmacies/${id}`, { data: { motif, confirmation } }), 'Suppression impossible.')
 
 // Utilisateurs
 export const getUtilisateurs = (filtres = {}) => appel(api.get('/admin/utilisateurs', { params: nettoyer(filtres) }), 'Impossible de charger les utilisateurs.')
 export const getUtilisateur = (id) => appel(api.get(`/admin/utilisateurs/${id}`), 'Impossible de charger ce compte.')
 export const suspendreUtilisateur = (id, motif) => appel(api.post(`/admin/utilisateurs/${id}/suspendre`, { motif }), 'Suspension impossible.')
+export const supprimerUtilisateur = (id, motif, confirmation) =>
+  appel(api.delete(`/admin/utilisateurs/${id}`, { data: { motif, confirmation } }), 'Suppression impossible.')
 export const reactiverUtilisateur = (id) => appel(api.post(`/admin/utilisateurs/${id}/reactiver`), 'Réactivation impossible.')
 
 // Rôles et autorisations
 export const getRoles = () => appel(api.get('/admin/roles'), 'Impossible de charger les rôles.')
 export const changerRole = (id, { role, pharmacieId = null, permissions = [] }) =>
   appel(api.put(`/admin/utilisateurs/${id}/role`, { role, pharmacie_id: pharmacieId, permissions }), 'Modification du rôle impossible.')
+
+// Médicaments proposés par les pharmacies (en attente de validation)
+export const getMedicamentsEnAttente = (filtres = {}) => appel(api.get('/admin/medicaments', { params: nettoyer(filtres) }), 'Impossible de charger les médicaments.')
+export const chercherCatalogue = (q) => appel(api.get('/admin/medicaments/catalogue', { params: { q } }), 'Recherche impossible.')
+export const modifierMedicament = (id, champs) => appel(api.put(`/admin/medicaments/${id}`, champs), 'Modification impossible.')
+export const validerMedicaments = (ids) => appel(api.post('/admin/medicaments/valider', ids === 'tous' ? { tous: true } : { ids }), 'Validation impossible.')
+export const refuserMedicaments = (ids) => appel(api.post('/admin/medicaments/refuser', { ids }), 'Refus impossible.')
+export const fusionnerMedicament = (id, cible) => appel(api.post(`/admin/medicaments/${id}/fusionner`, { cible }), 'Fusion impossible.')
 
 // Activités, statistiques, paramètres
 export const getActivites = (filtres = {}) => appel(api.get('/admin/activites', { params: nettoyer(filtres) }), 'Impossible de charger le journal.')

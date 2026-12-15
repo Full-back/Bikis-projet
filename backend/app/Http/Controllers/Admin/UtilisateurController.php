@@ -7,6 +7,7 @@ use App\Models\Activite;
 use App\Models\Pharmacie;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -25,6 +26,7 @@ class UtilisateurController extends Controller
         ]);
 
         $page = User::query()
+            ->whereNull('supprime_le') // comptes supprimés (anonymisés) : plus listés
             ->when($data['role'] ?? null, fn ($q, $r) => $q->where('role', $r))
             ->when(($data['statut'] ?? null) === 'actif', fn ($q) => $q->where('actif', true))
             ->when(($data['statut'] ?? null) === 'suspendu', fn ($q) => $q->where('actif', false))
@@ -39,14 +41,14 @@ class UtilisateurController extends Controller
             'page'         => $page->currentPage(),
             'pages'        => $page->lastPage(),
             'total'        => $page->total(),
-            'compteurs'    => User::selectRaw('role, COUNT(*) as total')->groupBy('role')->pluck('total', 'role'),
+            'compteurs'    => User::whereNull('supprime_le')->selectRaw('role, COUNT(*) as total')->groupBy('role')->pluck('total', 'role'),
         ]);
     }
 
     /** GET /api/admin/utilisateurs/{id} */
     public function show(int $id)
     {
-        $user = User::with('pharmacie:id,nom')->withCount('tokens')->findOrFail($id);
+        $user = User::whereNull('supprime_le')->with('pharmacie:id,nom')->withCount('tokens')->findOrFail($id);
 
         return response()->json($this->versApi($user) + [
             'sessionsOuvertes' => $user->tokens_count,
@@ -60,7 +62,7 @@ class UtilisateurController extends Controller
     public function suspendre(Request $request, int $id)
     {
         $motif = $request->validate(['motif' => 'required|string|min:3|max:255'])['motif'];
-        $user = User::findOrFail($id);
+        $user = User::whereNull('supprime_le')->findOrFail($id);
         $this->interdireSurSoiMeme($request, $user, 'suspendre votre propre compte');
         $this->protegerSuperAdmin($request, $user);
 
@@ -74,11 +76,54 @@ class UtilisateurController extends Controller
     /** POST /api/admin/utilisateurs/{id}/reactiver */
     public function reactiver(Request $request, int $id)
     {
-        $user = User::findOrFail($id);
+        $user = User::whereNull('supprime_le')->findOrFail($id);
         $user->forceFill(['actif' => true, 'motif_suspension' => null])->save();
         Activite::enregistrer('utilisateur.reactive', $user, "Compte réactivé : {$user->name}");
 
         return response()->json($this->versApi($user->fresh('pharmacie')));
+    }
+
+    /**
+     * DELETE /api/admin/utilisateurs/{id}  { motif, confirmation: "SUPPRIMER" }
+     *
+     * Le compte est supprimé définitivement de la base, avec ses réservations,
+     * ordonnances, appareils et sessions.
+     */
+    public function supprimer(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'motif'        => 'required|string|min:3|max:255',
+            'confirmation' => 'required|in:SUPPRIMER',
+        ], ['confirmation.in' => 'Tapez SUPPRIMER pour confirmer.']);
+
+        $user = User::whereNull('supprime_le')->findOrFail($id);
+        $this->interdireSurSoiMeme($request, $user, 'supprimer votre propre compte');
+        abort_if($user->role === 'admin' && ! $request->user()->estSuperAdmin(), 403, 'Seul un super-administrateur peut supprimer un administrateur.');
+        abort_if($user->role === 'pharmacien' && ! $request->user()->aPermission('pharmacies'), 403, 'L’autorisation « Pharmacies » est nécessaire pour supprimer un compte pharmacien.');
+
+        // Dernier super-administrateur : la plateforme ne doit jamais rester sans super-admin
+        if ($user->estSuperAdmin() && User::where('role', 'admin')->whereNull('supprime_le')->whereJsonContains('permissions', '*')->count() <= 1) {
+            return response()->json(['message' => 'Impossible de supprimer le dernier super-administrateur.'], 422);
+        }
+
+        $nom = $user->name;
+        DB::transaction(function () use ($user) {
+            $user->deconnecterPartout();
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+
+            // Suppression définitive : réservations, ordonnances et abonnements push
+            // partent en cascade (clés étrangères cascadeOnDelete).
+            $user->delete();
+        });
+
+        Activite::enregistrer('utilisateur.supprime', null, "Compte supprimé définitivement : {$nom}", [
+            'utilisateur_id' => $id,
+            'motif'          => $data['motif'],
+        ]);
+
+        return response()->json([
+            'message' => "Le compte de {$nom} a été supprimé définitivement.",
+        ]);
     }
 
     /**
@@ -94,7 +139,7 @@ class UtilisateurController extends Controller
             'permissions.*' => ['string', Rule::in(array_merge(['*'], array_keys(User::PERMISSIONS)))],
         ]);
 
-        $user = User::findOrFail($id);
+        $user = User::whereNull('supprime_le')->findOrFail($id);
         $this->interdireSurSoiMeme($request, $user, 'modifier votre propre rôle');
 
         // Seul un super-administrateur peut créer ou modifier un super-administrateur

@@ -188,7 +188,7 @@ class OrdonnanceController extends Controller
         $lat = isset($data['lat']) ? (float) $data['lat'] : null;
         $lng = isset($data['lng']) ? (float) $data['lng'] : null;
 
-        $medicaments = Medicament::whereIn('slug', $data['medicaments'])->get()->keyBy('id');
+        $medicaments = Medicament::valides()->whereIn('slug', $data['medicaments'])->get()->keyBy('id');
         $total = count($data['medicaments']);
 
         $pharmacies = Pharmacie::where('actif', true)
